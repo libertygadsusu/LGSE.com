@@ -1,0 +1,156 @@
+name: Refresh LGSE member data
+
+# This file keeps your website connected to your Firebase database.
+# It runs 3 times a day (6:00, 12:00, 18:00), signs into Firebase with
+# the email + password you stored as secrets, downloads the members,
+# removes all private information, and saves "members.js" into the
+# repository. The website loads members.js, so it always shows the
+# latest marks from the collector app.
+
+on:
+  schedule:
+    - cron: "0 6,12,18 * * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: refresh-members
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Download members from Firebase
+        env:
+          LGSE_FB_EMAIL: ${{ secrets.LGSE_FB_EMAIL }}
+          LGSE_FB_PASSWORD: ${{ secrets.LGSE_FB_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import json, os, sys, urllib.request, urllib.error
+          from datetime import datetime, timezone
+
+          EMAIL = os.environ.get("LGSE_FB_EMAIL", "").strip()
+          PASSWORD = os.environ.get("LGSE_FB_PASSWORD", "").strip()
+          API_KEY = "AIzaSyBMYPTWzwFBFpuhHo2eqR7AwLyTspdenKU"
+          DB_URL = "https://lgse-d2798-default-rtdb.firebaseio.com"
+
+          def fail(msg):
+              print("::error::" + msg)
+              sys.exit(1)
+
+          if not EMAIL or not PASSWORD:
+              fail("Missing secrets. Add LGSE_FB_EMAIL and LGSE_FB_PASSWORD in Settings > Secrets and variables > Actions.")
+          print("Trying Firebase login for: " + EMAIL)
+
+          def http(method, url, payload=None, token=None):
+              data = json.dumps(payload).encode() if payload is not None else None
+              req = urllib.request.Request(url, data=data, method=method)
+              req.add_header("Content-Type", "application/json")
+              if token:
+                  req.add_header("Authorization", "Bearer " + token)
+              try:
+                  with urllib.request.urlopen(req, timeout=30) as r:
+                      return json.loads(r.read().decode("utf-8"))
+              except urllib.error.HTTPError as e:
+                  fail("Firebase rejected the login (HTTP %s). The email or password saved in the GitHub secrets is not the same as the login used in the LGSE app. Check Firebase console > Authentication > Users: copy the email EXACTLY as shown there, and use that account's password. Email tried: %s" % (e.code, EMAIL))
+
+          auth = http("POST",
+              "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=" + API_KEY,
+              {"email": EMAIL, "password": PASSWORD, "returnSecureToken": True})
+          token = auth.get("idToken") or fail("Firebase login response had no token.")
+
+          data = http("GET", DB_URL + "/members.json", token=token)
+          if data is None:
+              fail("Nothing found under /members in the database - add members in the LGSE app first, then run this workflow again.")
+
+          if isinstance(data, dict):
+              items = [(str(k), raw) for k, raw in data.items() if isinstance(raw, dict)]
+          elif isinstance(data, list):
+              items = [(str(i + 1), raw) for i, raw in enumerate(data) if isinstance(raw, dict)]
+          else:
+              items = []
+
+          def marks_list(raw):
+              if isinstance(raw, list):
+                  return [m for m in raw if isinstance(m, dict)]
+              if isinstance(raw, dict):
+                  try:
+                      keys = sorted(raw.keys(), key=lambda k: int(k))
+                  except ValueError:
+                      keys = sorted(raw.keys())
+                  return [raw[k] for k in keys if isinstance(raw[k], dict)]
+              return []
+
+          def clean_mark(mk, weekly):
+              out = {}
+              ts = mk.get("timestamp", mk.get("date", mk.get("time")))
+              if isinstance(ts, str) and ts.replace(".", "").isdigit():
+                  ts = float(ts)
+              try:
+                  out["timestamp"] = int(ts)
+              except (TypeError, ValueError):
+                  out["timestamp"] = int(datetime.now(timezone.utc).timestamp())
+              count = mk.get("count", mk.get("weeks", 1))
+              try:
+                  count = max(1, int(count))
+              except (TypeError, ValueError):
+                  count = 1
+              out["count"] = count
+              paid = mk.get("paid")
+              try:
+                  paid = int(paid)
+              except (TypeError, ValueError):
+                  paid = count * weekly
+              out["paid"] = paid
+              out["late"] = bool(mk.get("late", mk.get("is_late", False)))
+              out["symbol"] = str(mk.get("symbol", "#"))
+              out["actor_name"] = str(mk.get("actor_name", ""))
+              return out
+
+          def clean_member(key, raw):
+              m = {}
+              m["id"] = str(raw.get("id") or key)
+              m["name"] = str(raw.get("name", ""))
+              m["phone"] = str(raw.get("phone", ""))
+              m["cycle"] = str(raw.get("cycle", "january"))
+              try:
+                  m["weekly_amount"] = max(1, int(raw.get("weekly_amount", 5)))
+              except (TypeError, ValueError):
+                  m["weekly_amount"] = 5
+              m["marks"] = [clean_mark(mk, m["weekly_amount"]) for mk in marks_list(raw.get("marks"))]
+              return m
+
+          members = [clean_member(k, raw) for k, raw in items]
+          if not members:
+              fail("No member records found under /members - check the data in Firebase.")
+
+          stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+          js = (
+              "/* AUTO-GENERATED from the LGSE Firebase database - do not edit by hand.\n"
+              " * " + stamp + " | " + str(len(members)) + " members. Private fields removed.\n"
+              " * Kept fields: id, name, phone, cycle, weekly_amount, marks. */\n"
+              "window.LGSE_MEMBERS = " + json.dumps(members).replace("</", "<\\/") + ";\n"
+              "window.LGSE_MEMBERS_UPDATED_AT = " + json.dumps(stamp) + ";\n"
+          )
+          with open("members.js", "w", encoding="utf-8") as f:
+              f.write(js)
+          print("Wrote members.js with " + str(len(members)) + " members at " + stamp)
+          PY
+
+      - name: Save members.js into the repository
+        run: |
+          git config user.name  "lgse-portal-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add members.js
+          if git diff --cached --quiet; then
+            echo "No data changes since the last refresh."
+          else
+            git commit -m "data: refresh members.js from Firebase"
+            git push
+          fi
