@@ -1,11 +1,5 @@
-name: Refresh LGSE member data
 
-# This file keeps your website connected to your Firebase database.
-# It runs 3 times a day (6:00, 12:00, 18:00), signs into Firebase with
-# the email + password you stored as secrets, downloads the members,
-# removes all private information, and saves "members.js" into the
-# repository. The website loads members.js, so it always shows the
-# latest marks from the collector app.
+name: Refresh LGSE member data
 
 on:
   schedule:
@@ -22,6 +16,7 @@ concurrency:
 jobs:
   refresh:
     runs-on: ubuntu-latest
+
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -30,127 +25,355 @@ jobs:
         env:
           LGSE_FB_EMAIL: ${{ secrets.LGSE_FB_EMAIL }}
           LGSE_FB_PASSWORD: ${{ secrets.LGSE_FB_PASSWORD }}
+          LGSE_FB_UID: ${{ secrets.LGSE_FB_UID }}
+
         run: |
           python3 - <<'PY'
-          import json, os, sys, urllib.request, urllib.error
+          import json
+          import os
+          import sys
+          import urllib.request
+          import urllib.error
           from datetime import datetime, timezone
 
           EMAIL = os.environ.get("LGSE_FB_EMAIL", "").strip()
-          PASSWORD = os.environ.get("LGSE_FB_PASSWORD", "").strip()
+          PASSWORD = os.environ.get("LGSE_FB_PASSWORD", "")
+          EXPECTED_UID = os.environ.get("LGSE_FB_UID", "").strip()
+
           API_KEY = "AIzaSyBMYPTWzwFBFpuhHo2eqR7AwLyTspdenKU"
           DB_URL = "https://lgse-d2798-default-rtdb.firebaseio.com"
 
-          def fail(msg):
-              print("::error::" + msg)
+          def fail(message):
+              print("::error::" + message)
               sys.exit(1)
 
           if not EMAIL or not PASSWORD:
-              fail("Missing secrets. Add LGSE_FB_EMAIL and LGSE_FB_PASSWORD in Settings > Secrets and variables > Actions.")
-          print("Trying Firebase login for: " + EMAIL)
+              fail(
+                  "Missing LGSE_FB_EMAIL or LGSE_FB_PASSWORD. "
+                  "Check GitHub Actions repository secrets."
+              )
 
-          def http(method, url, payload=None, token=None):
-              data = json.dumps(payload).encode() if payload is not None else None
-              req = urllib.request.Request(url, data=data, method=method)
-              req.add_header("Content-Type", "application/json")
+          if not EXPECTED_UID:
+              fail(
+                  "Missing LGSE_FB_UID. Add your Firebase user UID "
+                  "to GitHub Actions repository secrets."
+              )
+
+          def firebase_request(method, url, payload=None, token=None, stage="Firebase request"):
+              body = None
+
+              if payload is not None:
+                  body = json.dumps(payload).encode("utf-8")
+
+              request = urllib.request.Request(
+                  url,
+                  data=body,
+                  method=method
+              )
+
+              request.add_header("Content-Type", "application/json")
+
               if token:
-                  req.add_header("Authorization", "Bearer " + token)
+                  request.add_header(
+                      "Authorization",
+                      "Bearer " + token
+                  )
+
               try:
-                  with urllib.request.urlopen(req, timeout=30) as r:
-                      return json.loads(r.read().decode("utf-8"))
-              except urllib.error.HTTPError as e:
-                  fail("Firebase rejected the login (HTTP %s). The email or password saved in the GitHub secrets is not the same as the login used in the LGSE app. Check Firebase console > Authentication > Users: copy the email EXACTLY as shown there, and use that account's password. Email tried: %s" % (e.code, EMAIL))
+                  with urllib.request.urlopen(request, timeout=30) as response:
+                      raw = response.read().decode("utf-8")
 
-          auth = http("POST",
-              "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=" + API_KEY,
-              {"email": EMAIL, "password": PASSWORD, "returnSecureToken": True})
-          token = auth.get("idToken") or fail("Firebase login response had no token.")
+                      if not raw:
+                          return None
 
-          data = http("GET", DB_URL + "/members.json", token=token)
+                      return json.loads(raw)
+
+              except urllib.error.HTTPError as error:
+                  try:
+                      response_body = error.read().decode("utf-8")
+                      error_data = json.loads(response_body)
+
+                      firebase_error = (
+                          error_data.get("error", {}).get(
+                              "message",
+                              "UNKNOWN_FIREBASE_ERROR"
+                          )
+                      )
+
+                  except Exception:
+                      firebase_error = "UNKNOWN_FIREBASE_ERROR"
+
+                  fail(
+                      f"{stage} failed. HTTP {error.code}. "
+                      f"Firebase error: {firebase_error}"
+                  )
+
+              except urllib.error.URLError as error:
+                  fail(
+                      f"{stage} network error: {error.reason}"
+                  )
+
+              except TimeoutError:
+                  fail(f"{stage} timed out.")
+
+          # --------------------------------------------------
+          # 1. FIREBASE AUTHENTICATION
+          # --------------------------------------------------
+
+          print("Authenticating with Firebase...")
+          print("Account: " + EMAIL)
+
+          auth = firebase_request(
+              "POST",
+              "https://identitytoolkit.googleapis.com/v1/"
+              "accounts:signInWithPassword?key=" + API_KEY,
+              {
+                  "email": EMAIL,
+                  "password": PASSWORD,
+                  "returnSecureToken": True
+              },
+              stage="Firebase authentication"
+          )
+
+          token = auth.get("idToken")
+          actual_uid = auth.get("localId")
+
+          if not token:
+              fail("Firebase authentication returned no ID token.")
+
+          if not actual_uid:
+              fail("Firebase authentication returned no user UID.")
+
+          print("Firebase login successful.")
+
+          # --------------------------------------------------
+          # 2. VERIFY THE CORRECT FIREBASE ACCOUNT
+          # --------------------------------------------------
+
+          if actual_uid != EXPECTED_UID:
+              fail(
+                  "Firebase login succeeded, but the account UID "
+                  "does not match LGSE_FB_UID. Check your GitHub secret."
+              )
+
+          print("Firebase account UID verified.")
+
+          # --------------------------------------------------
+          # 3. DOWNLOAD MEMBER RECORDS
+          # --------------------------------------------------
+
+          print("Downloading /members from Realtime Database...")
+
+          data = firebase_request(
+              "GET",
+              DB_URL + "/members.json",
+              token=token,
+              stage="Firebase database download"
+          )
+
           if data is None:
-              fail("Nothing found under /members in the database - add members in the LGSE app first, then run this workflow again.")
+              fail(
+                  "No records found under /members. "
+                  "Check that the LGSE app has saved member records."
+              )
 
           if isinstance(data, dict):
-              items = [(str(k), raw) for k, raw in data.items() if isinstance(raw, dict)]
+              items = [
+                  (str(key), value)
+                  for key, value in data.items()
+                  if isinstance(value, dict)
+              ]
+
           elif isinstance(data, list):
-              items = [(str(i + 1), raw) for i, raw in enumerate(data) if isinstance(raw, dict)]
+              items = [
+                  (str(index + 1), value)
+                  for index, value in enumerate(data)
+                  if isinstance(value, dict)
+              ]
+
           else:
               items = []
 
+          # --------------------------------------------------
+          # 4. NORMALIZE CONTRIBUTION MARKS
+          # --------------------------------------------------
+
           def marks_list(raw):
               if isinstance(raw, list):
-                  return [m for m in raw if isinstance(m, dict)]
+                  return [
+                      mark for mark in raw
+                      if isinstance(mark, dict)
+                  ]
+
               if isinstance(raw, dict):
                   try:
-                      keys = sorted(raw.keys(), key=lambda k: int(k))
-                  except ValueError:
+                      keys = sorted(
+                          raw.keys(),
+                          key=lambda key: int(key)
+                      )
+                  except (ValueError, TypeError):
                       keys = sorted(raw.keys())
-                  return [raw[k] for k in keys if isinstance(raw[k], dict)]
+
+                  return [
+                      raw[key] for key in keys
+                      if isinstance(raw[key], dict)
+                  ]
+
               return []
 
-          def clean_mark(mk, weekly):
-              out = {}
-              ts = mk.get("timestamp", mk.get("date", mk.get("time")))
-              if isinstance(ts, str) and ts.replace(".", "").isdigit():
-                  ts = float(ts)
+          def clean_mark(mark, weekly_amount):
+              output = {}
+
+              timestamp = mark.get(
+                  "timestamp",
+                  mark.get("date", mark.get("time"))
+              )
+
+              if isinstance(timestamp, str):
+                  if timestamp.replace(".", "").isdigit():
+                      timestamp = float(timestamp)
+
               try:
-                  out["timestamp"] = int(ts)
-              except (TypeError, ValueError):
-                  out["timestamp"] = int(datetime.now(timezone.utc).timestamp())
-              count = mk.get("count", mk.get("weeks", 1))
+                  output["timestamp"] = int(timestamp)
+              except (TypeError, ValueError, OverflowError):
+                  output["timestamp"] = int(
+                      datetime.now(timezone.utc).timestamp()
+                  )
+
+              count = mark.get(
+                  "count",
+                  mark.get("weeks", 1)
+              )
+
               try:
                   count = max(1, int(count))
-              except (TypeError, ValueError):
+              except (TypeError, ValueError, OverflowError):
                   count = 1
-              out["count"] = count
-              paid = mk.get("paid")
+
+              output["count"] = count
+
+              paid = mark.get("paid")
+
               try:
                   paid = int(paid)
-              except (TypeError, ValueError):
-                  paid = count * weekly
-              out["paid"] = paid
-              out["late"] = bool(mk.get("late", mk.get("is_late", False)))
-              out["symbol"] = str(mk.get("symbol", "#"))
-              out["actor_name"] = str(mk.get("actor_name", ""))
-              return out
+              except (TypeError, ValueError, OverflowError):
+                  paid = count * weekly_amount
+
+              output["paid"] = paid
+              output["late"] = bool(
+                  mark.get("late", mark.get("is_late", False))
+              )
+              output["symbol"] = str(mark.get("symbol", "#"))
+              output["actor_name"] = str(
+                  mark.get("actor_name", "")
+              )
+
+              return output
+
+          # --------------------------------------------------
+          # 5. CLEAN MEMBER RECORDS
+          # --------------------------------------------------
 
           def clean_member(key, raw):
-              m = {}
-              m["id"] = str(raw.get("id") or key)
-              m["name"] = str(raw.get("name", ""))
-              m["phone"] = str(raw.get("phone", ""))
-              m["cycle"] = str(raw.get("cycle", "january"))
+              member = {}
+
+              member["id"] = str(
+                  raw.get("id") or key
+              )
+
+              member["name"] = str(
+                  raw.get("name", "")
+              )
+
+              member["phone"] = str(
+                  raw.get("phone", "")
+              )
+
+              member["cycle"] = str(
+                  raw.get("cycle", "january")
+              )
+
               try:
-                  m["weekly_amount"] = max(1, int(raw.get("weekly_amount", 5)))
-              except (TypeError, ValueError):
-                  m["weekly_amount"] = 5
-              m["marks"] = [clean_mark(mk, m["weekly_amount"]) for mk in marks_list(raw.get("marks"))]
-              return m
+                  weekly_amount = max(
+                      1,
+                      int(raw.get("weekly_amount", 5))
+                  )
+              except (TypeError, ValueError, OverflowError):
+                  weekly_amount = 5
 
-          members = [clean_member(k, raw) for k, raw in items]
+              member["weekly_amount"] = weekly_amount
+
+              member["marks"] = [
+                  clean_mark(mark, weekly_amount)
+                  for mark in marks_list(
+                      raw.get("marks")
+                  )
+              ]
+
+              return member
+
+          members = [
+              clean_member(key, raw)
+              for key, raw in items
+          ]
+
           if not members:
-              fail("No member records found under /members - check the data in Firebase.")
+              fail(
+                  "No valid member records found under /members."
+              )
 
-          stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
-          js = (
-              "/* AUTO-GENERATED from the LGSE Firebase database - do not edit by hand.\n"
-              " * " + stamp + " | " + str(len(members)) + " members. Private fields removed.\n"
-              " * Kept fields: id, name, phone, cycle, weekly_amount, marks. */\n"
-              "window.LGSE_MEMBERS = " + json.dumps(members).replace("</", "<\\/") + ";\n"
-              "window.LGSE_MEMBERS_UPDATED_AT = " + json.dumps(stamp) + ";\n"
+          # --------------------------------------------------
+          # 6. GENERATE WEBSITE DATA
+          # --------------------------------------------------
+
+          timestamp = datetime.now(
+              timezone.utc
+          ).strftime("%Y-%m-%d %H:%M UTC")
+
+          javascript = (
+              "/* AUTO-GENERATED FROM LGSE FIREBASE. */\n"
+              "window.LGSE_MEMBERS = "
+              + json.dumps(
+                  members,
+                  ensure_ascii=False
+              ).replace("</", "<\\/")
+              + ";\n"
+              "window.LGSE_MEMBERS_UPDATED_AT = "
+              + json.dumps(timestamp)
+              + ";\n"
           )
-          with open("members.js", "w", encoding="utf-8") as f:
-              f.write(js)
-          print("Wrote members.js with " + str(len(members)) + " members at " + stamp)
+
+          with open(
+              "members.js",
+              "w",
+              encoding="utf-8"
+          ) as file:
+              file.write(javascript)
+
+          print(
+              f"Successfully generated members.js "
+              f"with {len(members)} members."
+          )
+
+          print("Last update: " + timestamp)
+
           PY
 
-      - name: Save members.js into the repository
+      - name: Save updated website data
         run: |
-          git config user.name  "lgse-portal-bot"
+          git config user.name "lgse-portal-bot"
           git config user.email "actions@users.noreply.github.com"
+
           git add members.js
+
           if git diff --cached --quiet; then
-            echo "No data changes since the last refresh."
+            echo "No member data changes detected."
           else
             git commit -m "data: refresh members.js from Firebase"
             git push
           fi
+
+      - name: Refresh completed
+        if: success()
+        run: |
+          echo "LGSE website member data refreshed successfully."
