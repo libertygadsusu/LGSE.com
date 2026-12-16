@@ -395,3 +395,155 @@ footer .org{font-family:var(--serif);color:var(--gold2);letter-spacing:.05em}
   max-width:460px;margin:0 auto 14px;font-size:.78rem;color:var(--faint);
   text-align:center;
 }
+
+/* ============================================================
+   MODAL / DIALOG  (help popup, privacy-lock panel)
+   ============================================================ */
+.modal-overlay{
+  position:fixed;inset:0;z-index:200;
+  background:rgba(7,10,15,.66);backdrop-filter:blur(4px);
+  -webkit-backdrop-filter:blur(4px);
+  display:none;align-items:center;justify-content:center;
+  padding:clamp(14px,4vw,28px);
+}
+.modal-overlay.show{display:flex}
+.modal{
+  width:100%;max-width:440px;
+  background:linear-gradient(180deg,var(--card2),var(--card));
+  border:1px solid var(--line);border-radius:var(--radius);
+  box-shadow:0 28px 70px rgba(0,0,0,.55);overflow:hidden;
+  animation:modalIn .18s ease-out;
+}
+@keyframes modalIn{from{opacity:0;transform:translateY(12px) scale(.98)}to{opacity:1;transform:none}}
+.modal .m-head{
+  display:flex;align-items:center;gap:12px;
+  padding:16px 18px;border-bottom:1px solid var(--line);
+  background:linear-gradient(180deg,rgba(231,181,60,.07),transparent);
+}
+.modal .m-head .m-ic{
+  width:34px;height:34px;flex:none;border-radius:10px;
+  display:flex;align-items:center;justify-content:center;
+  background:var(--gold-dim);color:var(--gold2);
+}
+.modal .m-head h3{font-family:var(--serif);font-size:1.1rem;color:var(--text);font-weight:600}
+.modal .m-head .m-close{
+  margin-left:auto;background:transparent;border:0;color:var(--faint);
+  cursor:pointer;font-size:1.3rem;line-height:1;padding:4px 8px;border-radius:8px;
+}
+.modal .m-head .m-close:hover{color:var(--text);background:var(--bg2)}
+.modal .m-body{padding:16px 18px 18px}
+.modal .m-body p{color:var(--muted);font-size:.92rem;line-height:1.6;margin-bottom:10px}
+.modal .m-body p:last-child{margin-bottom:0}
+.modal .m-body .callout{
+  margin-top:12px;background:var(--bg2);border:1px solid var(--line);
+  border-radius:12px;padding:12px 14px;font-size:.86rem;color:var(--text);
+}
+.modal .m-body .callout b{color:var(--gold2)}
+.modal .m-body .callout a{color:var(--gold2);text-decoration:none;border-bottom:1px dotted var(--gold)}
+.modal .m-actions{display:flex;gap:10px;margin-top:14px}
+.modal .m-actions .btn{
+  flex:1;cursor:pointer;border-radius:10px;padding:11px 14px;font-size:.92rem;
+  font-family:var(--sans);font-weight:700;border:0;
+}
+.modal .m-actions .btn.primary{
+  background:linear-gradient(180deg,var(--gold2),var(--gold));color:var(--ink);
+}
+.modal .m-actions .btn.ghost{background:var(--bg2);color:var(--muted);border:1px solid var(--line)}
+
+/* ============================================================
+   PASSWORD SHOW/HIDE TOGGLE
+   ============================================================ */
+.inputwrap.pw{position:relative}
+.inputwrap.pw input{padding-right:42px}
+.inputwrap .pw-toggle{
+  position:absolute;right:6px;top:50%;transform:translateY(-50%);
+  background:transparent;border:0;color:var(--faint);cursor:pointer;
+  width:34px;height:34px;border-radius:8px;display:flex;align-items:center;justify-content:center;
+}
+.inputwrap .pw-toggle:hover{color:var(--gold2);background:var(--bg)}
+.inputwrap .pw-toggle:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
+
+/* ============================================================
+   MODE SWITCH (name+ID  <->  email+password)
+   ============================================================ */
+.mode-switch{
+  display:flex;gap:0;margin:0 0 16px;
+  background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:4px;
+}
+.mode-switch button{
+  flex:1;cursor:pointer;background:transparent;border:0;color:var(--muted);
+  font-size:.82rem;font-family:var(--sans);font-weight:600;
+  padding:9px 8px;border-radius:9px;transition:background .15s,color .15s;
+}
+.mode-switch button.active{
+  background:linear-gradient(180deg,var(--gold2),var(--gold));color:var(--ink);
+}
+.mode-switch button:not(.active):hover{color:var(--text)}
+
+/* ============================================================
+   PRIVACY-LOCK PANEL (on the member sheet)
+   ============================================================ */
+.lock-panel{
+  margin:18px 0 0;
+  background:linear-gradient(180deg,rgba(231,181,60,.07),transparent),var(--card);
+  border:1px solid rgba(231,181,60,.3);border-radius:var(--radius);
+  overflow:hidden;
+}
+.lock-panel .lp-head{padding:16px 18px;border-bottom:1px solid var(--line)}
+.lock-panel .lp-head .lp-title{
+  display:flex;align-items:center;gap:10px;
+  font-family:var(--serif);font-size:1.05rem;color:var(--gold2);font-weight:600;
+}
+.lock-panel .lp-head .lp-title .ic{
+  width:30px;height:30px;flex:none;border-radius:8px;
+  display:flex;align-items:center;justify-content:center;
+  background:var(--gold-dim);
+}
+.lock-panel .lp-head p{margin:8px 0 0;color:var(--muted);font-size:.84rem;line-height:1.55}
+.lock-panel .lp-body{padding:16px 18px 18px}
+.lock-panel .lp-body .lp-field{margin-bottom:12px}
+.lock-panel .lp-body .lp-field:last-child{margin-bottom:0}
+.lock-panel .lp-readonly{
+  background:var(--bg2);border:1px solid var(--line);border-radius:10px;
+  padding:10px 12px;font-size:.82rem;color:var(--muted);
+  display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;
+}
+.lock-panel .lp-readonly b{color:var(--text);font-weight:600}
+.lock-panel .lp-readonly .lbl{color:var(--faint);font-size:.68rem;letter-spacing:.12em;text-transform:uppercase}
+.lock-panel.lp-active{
+  border-color:rgba(46,204,113,.4);
+  background:linear-gradient(180deg,rgba(46,204,113,.07),transparent),var(--card);
+}
+.lock-panel.lp-active .lp-title{color:#9be8b8}
+.lock-panel.lp-active .lp-title .ic{background:var(--green-dim);color:var(--green)}
+.lock-status{
+  display:flex;align-items:center;gap:9px;font-size:.84rem;color:#9be8b8;
+  background:var(--green-dim);border:1px solid rgba(46,204,113,.35);
+  border-radius:10px;padding:10px 14px;margin-top:12px;
+}
+.lock-status .ic{color:var(--green);flex:none}
+.lock-status.warn{color:var(--gold2);background:var(--gold-dim);border-color:rgba(231,181,60,.4)}
+.lock-status.warn .ic{color:var(--gold2)}
+.lock-status.err{color:#f4b6b6;background:var(--red-dim);border-color:rgba(224,74,74,.4)}
+.lock-status.err .ic{color:#f4b6b6}
+.spinner{
+  width:14px;height:14px;border:2px solid rgba(255,255,255,.25);
+  border-top-color:var(--gold2);border-radius:50%;display:inline-block;
+  animation:spin .7s linear infinite;flex:none;
+}
+@keyframes spin{to{transform:rotate(360deg)}}
+.btn.loading{position:relative;color:transparent !important}
+.btn.loading::after{
+  content:"";position:absolute;left:50%;top:50%;width:15px;height:15px;
+  margin:-8px 0 0 -8px;border:2px solid rgba(92,74,23,.3);border-top-color:var(--ink);
+  border-radius:50%;animation:spin .7s linear infinite;
+}
+
+/* privacy-lock badge shown next to the member name on a locked sheet */
+.lock-badge{
+  display:inline-flex;align-items:center;gap:5px;
+  font-size:.62rem;letter-spacing:.1em;text-transform:uppercase;color:#9be8b8;
+  border:1px solid rgba(46,204,113,.4);background:var(--green-dim);
+  border-radius:999px;padding:2px 9px;font-weight:700;margin-left:8px;vertical-align:middle;
+}
+
