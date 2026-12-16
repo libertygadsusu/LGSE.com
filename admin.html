@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LGSE &middot; Admin Portal</title>
+<meta name="description" content="Liberty Gad Susu Enterprise — admin sign in to search and view any member's contribution sheet.">
+<link rel="stylesheet" href="lgse.css">
+<link rel="icon" type="image/png" href="assets/logo.png">
+<meta name="robots" content="noindex,nofollow">
+</head>
+<body>
+
+<header class="topbar"><div class="wrap topbar-inner">
+  <div class="brand">
+    <img src="assets/logo.png" alt="LGSE logo" width="44" height="44">
+    <div>
+      <div class="name">LGSE</div>
+      <div class="sub">Admin Portal</div>
+    </div>
+  </div>
+  <div id="sessionPill" class="session hidden">
+    <span class="badge-admin">Admin</span>
+    <span class="who" id="sessionWho">&mdash;</span>
+    <button id="logoutBtn" type="button" title="Sign out">Log out</button>
+  </div>
+  <div class="mode"><span class="dot"></span><span class="txt">Admin&nbsp;&middot;&nbsp;view&nbsp;any&nbsp;member</span></div>
+</div></header>
+
+<main class="wrap">
+
+  <!-- ============ ADMIN LOGIN ============ -->
+  <section id="authview" class="authview">
+    <div class="authcard">
+      <div class="ac-head">
+        <div class="crest-sm"><img src="assets/logo.png" alt="" width="56" height="56"></div>
+        <h2>Admin <em>sign in</em></h2>
+        <p>Collectors and LGSE office staff only. Enter the admin passphrase to search and view any member&rsquo;s contribution sheet.</p>
+      </div>
+      <div class="ac-body">
+        <form id="loginForm" autocomplete="off" novalidate>
+          <div class="field">
+            <label for="loginPass">Admin passphrase</label>
+            <div class="inputwrap">
+              <span class="ic" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
+              </span>
+              <input id="loginPass" type="password" placeholder="Admin passphrase" autocorrect="off" spellcheck="false" required>
+            </div>
+          </div>
+          <button class="btn" type="submit" id="loginBtn">Sign in</button>
+          <div class="authmsg err" id="loginMsg">
+            <span class="ic" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
+            </span>
+            <span id="loginMsgText">Wrong passphrase. Please try again.</span>
+          </div>
+          <div class="authmsg warn" id="configMsg">
+            <span class="ic" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
+            </span>
+            <span><b>Admin access is not configured yet.</b> The site owner must add the GitHub secret <code>LGSE_ADMIN_PASS</code> and run the &ldquo;Refresh LGSE member data&rdquo; workflow. See the README for the one-time setup steps.</span>
+          </div>
+        </form>
+      </div>
+    </div>
+    <div class="authlinks">
+      Are you a member? <a href="index.html">Member sign in &rarr;</a>
+    </div>
+  </section>
+
+  <!-- ============ SEARCH VIEW (admin) ============ -->
+  <section id="searchview" class="hidden">
+    <div class="hero">
+      <div class="crest"><img src="assets/logo.png" alt="" width="96" height="96"></div>
+      <h1>Search any <em>contributor</em></h1>
+      <p class="lead">Search a member by name, ID or phone to open their read-only contribution sheet for the current cycle. Everything here is view only &mdash; marks are entered on the collection app.</p>
+      <div class="searchshell">
+        <div class="searchrow">
+          <span class="glass" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+          </span>
+          <input id="q" type="text" placeholder="Search name, ID or phone&hellip;" autocomplete="off" spellcheck="false" aria-label="Search contributors by name, ID or phone">
+          <button id="clear" class="clear" type="button" aria-label="Clear search">&times;</button>
+        </div>
+        <div class="hints">
+          <span class="lbl">Filter</span>
+          <button type="button" data-q="">All</button>
+          <button type="button" data-q="november">November</button>
+          <button type="button" data-q="december">December</button>
+        </div>
+      </div>
+      <div class="databanner ok" id="databanner">
+        <b id="db-label" style="color:var(--green)">Live data.</b>
+        <span id="db-text">Loaded from the LGSE Firebase export.<span class="when"></span></span>
+      </div>
+    </div>
+    <ul id="results" aria-live="polite"></ul>
+    <div id="noresult" class="empty hidden">
+      <span class="big">&#128269;</span>
+      <b>No contributor found.</b><br>
+      Check the spelling, or try the member ID or phone number.
+    </div>
+    <div id="startnote" class="empty">
+      <span class="big">&#128075;</span>
+      Start typing above to find a record, or click <b>All</b> to list every member.
+    </div>
+  </section>
+
+  <!-- ============ SHEET (admin view of one member) ============ -->
+  <section id="sheet" aria-label="Contribution sheet" class="hidden">
+    <div class="sheet-top">
+      <button class="back" id="backBtn" type="button">&larr; Back to search</button>
+      <div class="sheet-id">
+        <h2 id="m-name"></h2>
+        <div class="meta">
+          <span class="chip" id="m-cycle">CYCLE</span>
+          <span class="verified" id="m-id"></span>
+          <span class="verified" id="m-phone"></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="rob">
+      <span class="lock" aria-hidden="true">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
+      </span>
+      <div><b>View-only sheet.</b> Marks are entered by collectors on the LGSE collection app. Nothing can be edited from this page.</div>
+    </div>
+
+    <div class="stats">
+      <div class="stat"><div class="k">Saved so far</div><div class="v gold" id="s-total">&mdash;</div><div class="s" id="s-total-sub">&mdash;</div></div>
+      <div class="stat"><div class="k">Boxes marked</div><div class="v" id="s-boxes">&mdash;</div><div class="s" id="s-boxes-sub">&mdash;</div></div>
+      <div class="stat"><div class="k">Cycle target</div><div class="v" id="s-target">&mdash;</div><div class="s" id="s-target-sub">&mdash;</div></div>
+      <div class="stat"><div class="k">Last payment</div><div class="v" id="s-last">&mdash;</div><div class="s" id="s-last-sub">&mdash;</div></div>
+      <div class="stat"><div class="k">Weeks behind</div><div class="v" id="s-behind">&mdash;</div><div class="s" id="s-behind-sub">&mdash;</div></div>
+    </div>
+
+    <div class="legend">
+      <span class="li"><span class="swatch paid"></span> Paid week</span>
+      <span class="li"><span class="swatch today"></span> Paid today</span>
+      <span class="li"><span class="swatch late"></span> Paid late</span>
+      <span class="li"><span class="swatch empty"></span> Not yet marked</span>
+      <span class="li" style="margin-left:auto;color:var(--faint)"># / &check; alternate weekly</span>
+    </div>
+
+    <div class="sheet">
+      <h3>Contribution sheet</h3>
+      <div class="note">51 weekly boxes &middot; GH&#8373;<span id="wamt">5</span> per week &middot; symbols alternate # and &check;</div>
+      <div class="boxes" id="boxes"></div>
+      <div class="hist">
+        <h3>Payment history</h3>
+        <div class="note">Every payment recorded by a collector, newest first.</div>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>Date</th><th>Weeks</th><th>Symbol</th><th>Amount</th><th>Status</th><th>Recorded by</th></tr></thead>
+            <tbody id="histbody"></tbody>
+            <tfoot><tr><td colspan="3">Total</td><td class="c-gold" id="h-total"></td><td colspan="2" id="h-count"></td></tr></tfoot>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer><div class="wrap fl">
+  <div><span class="org">Liberty Gad Susu Enterprise</span> &middot; Admin portal &middot; view-only</div>
+  <div>Call <a href="tel:+233547079851">054&nbsp;707&nbsp;9851</a></div>
+</div></footer>
+
+<script src="lgse-sheet.js"></script>
+<script src="members.js" onerror="window.__membersLoadFailed=true"></script>
+<script src="admin-auth.js" onerror="window.__adminAuthLoadFailed=true"></script>
+<script>
+/* ============================================================
+   LGSE Admin Portal
+   Admin signs in with a passphrase. The passphrase hash + salt are
+   generated by the GitHub Action from the LGSE_ADMIN_PASS secret and
+   written into admin-auth.js. The browser hashes the entered
+   passphrase (SHA-256, salted) and compares — the raw passphrase is
+   never stored in the repo.
+   ============================================================ */
+
+const DEMO_MEMBERS = [{"id":"LGSE-1001","name":"Ama Serwaa","phone":"024 111 2345","cycle":"january","weekly_amount":5,"marks":[{"symbol":"#","timestamp":1767398400,"count":1,"paid":5,"late":false,"actor_name":"K. Gad"}]},{"id":"LGSE-1002","name":"Kofi Boateng","phone":"020 555 6789","cycle":"january","weekly_amount":10,"marks":[{"symbol":"#","timestamp":1767398400,"count":1,"paid":10,"late":false,"actor_name":"K. Gad"}]},{"id":"LGSE-1003","name":"Akosua Mensah","phone":"054 333 9012","cycle":"december","weekly_amount":5,"marks":[{"symbol":"#","timestamp":1798934400,"count":1,"paid":5,"late":false,"actor_name":"K. Gad"}]}];
+
+let MEMBERS = [];
+let DATA_SOURCE = 'demo';
+if (Array.isArray(window.LGSE_MEMBERS) && window.LGSE_MEMBERS.length) {
+  MEMBERS = window.LGSE_MEMBERS;
+  DATA_SOURCE = 'live';
+} else {
+  MEMBERS = DEMO_MEMBERS;
+}
+
+const SESSION_KEY = 'lgse_admin_ok';
+const $ = (id) => document.getElementById(id);
+const authView = $('authview');
+const searchView = $('searchview');
+const sheetView = $('sheet');
+const sessionPill = $('sessionPill');
+const sessionWho = $('sessionWho');
+const loginForm = $('loginForm');
+const loginPass = $('loginPass');
+const loginMsg = $('loginMsg');
+const loginMsgText = $('loginMsgText');
+const configMsg = $('configMsg');
+const loginBtn = $('loginBtn');
+
+/* admin-auth.js is expected to define:
+     window.LGSE_ADMIN_CONFIGURED = true|false
+     window.LGSE_ADMIN_PASS_HASH  = "<hex sha256 of salt:pass>"
+     window.LGSE_ADMIN_PASS_SALT  = "<random salt>"
+   If it is missing or not configured, the admin page stays locked. */
+const ADMIN_CONFIGURED = (window.LGSE_ADMIN_CONFIGURED === true) &&
+  typeof window.LGSE_ADMIN_PASS_HASH === 'string' &&
+  typeof window.LGSE_ADMIN_PASS_SALT === 'string';
+
+if (!ADMIN_CONFIGURED) {
+  loginBtn.disabled = true;
+  loginPass.disabled = true;
+  configMsg.classList.add('show');
+  loginMsg.classList.remove('show');
+}
+
+function showMsg(text) {
+  loginMsgText.innerHTML = text;
+  loginMsg.classList.add('show');
+}
+
+async function sha256Hex(text) {
+  const enc = new TextEncoder();
+  const data = enc.encode(text);
+  const buf = await crypto.subtle.digest('SHA-256', data);
+  return Array.from(new Uint8Array(buf))
+    .map(b => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+loginForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (!ADMIN_CONFIGURED) return;
+  loginBtn.disabled = true;
+  const pass = loginPass.value;
+  const hash = await sha256Hex(window.LGSE_ADMIN_PASS_SALT + ':' + pass);
+  if (hash === window.LGSE_ADMIN_PASS_HASH) {
+    try { sessionStorage.setItem(SESSION_KEY, '1'); } catch (e) {}
+    enterAdmin();
+  } else {
+    loginBtn.disabled = false;
+    showMsg('Wrong passphrase. Please try again.');
+    loginPass.select();
+  }
+});
+
+/* ---- admin search + sheet wiring (full view of all members) ---- */
+const qEl = $('q'), results = $('results'), noResult = $('noresult'), startNote = $('startnote');
+let current = null;
+
+function matches(m, query) {
+  const q = query.trim().toLowerCase();
+  if (!q) return true;
+  return [m.name, m.id, m.phone, m.cycle].some(v =>
+    String(v || '').toLowerCase().includes(q));
+}
+
+function render() {
+  const q = qEl.value;
+  $('clear').classList.toggle('show', q.length > 0);
+  startNote.style.display = (q.trim() === '' && !current) ? '' : 'none';
+  const hits = MEMBERS.filter(m => matches(m, q));
+  results.innerHTML = '';
+  noResult.classList.toggle('hidden', !(q.trim() !== '' && hits.length === 0));
+  for (const m of hits) {
+    results.appendChild(lgseBuildHit(m, () => openSheet(m)));
+  }
+}
+
+qEl.addEventListener('input', render);
+$('clear').addEventListener('click', () => { qEl.value = ''; render(); qEl.focus(); });
+document.querySelectorAll('.hints button').forEach(b =>
+  b.addEventListener('click', () => { qEl.value = b.dataset.q; render(); qEl.focus(); }));
+
+function openSheet(m) {
+  current = m;
+  lgseRenderSheet(m);
+  searchView.classList.add('hidden');
+  sheetView.classList.remove('hidden');
+  window.scrollTo({ top: 0, behavior: 'instant' in window ? 'instant' : 'auto' });
+}
+
+$('backBtn').addEventListener('click', () => {
+  current = null;
+  sheetView.classList.add('hidden');
+  searchView.classList.remove('hidden');
+  render();
+  window.scrollTo({ top: 0, behavior: 'instant' in window ? 'instant' : 'auto' });
+});
+
+function enterAdmin() {
+  authView.classList.add('hidden');
+  searchView.classList.remove('hidden');
+  sessionWho.textContent = 'Admin';
+  sessionPill.classList.remove('hidden');
+  /* data banner */
+  const banner = $('databanner');
+  if (DATA_SOURCE === 'live') {
+    banner.className = 'databanner ok';
+    $('db-label').textContent = 'Live data.';
+    $('db-label').style.color = 'var(--green)';
+    if (window.LGSE_MEMBERS_UPDATED_AT) {
+      banner.querySelector('.when').textContent = ' \u00B7 updated ' + window.LGSE_MEMBERS_UPDATED_AT;
+    }
+  } else {
+    banner.className = 'databanner warn';
+    $('db-label').textContent = 'Demo data.';
+    $('db-label').style.color = 'var(--gold2)';
+    $('db-text').firstChild.textContent = 'Sample records — members.js not loaded.';
+  }
+  render();
+  qEl.focus();
+}
+
+function logout() {
+  try { sessionStorage.removeItem(SESSION_KEY); } catch (e) {}
+  loginForm.reset();
+  loginMsg.classList.remove('show');
+  searchView.classList.add('hidden');
+  sheetView.classList.add('hidden');
+  current = null;
+  authView.classList.remove('hidden');
+  sessionPill.classList.add('hidden');
+  if (ADMIN_CONFIGURED) loginPass.focus();
+  window.scrollTo({ top: 0, behavior: 'instant' in window ? 'instant' : 'auto' });
+}
+
+$('logoutBtn').addEventListener('click', logout);
+
+/* ---- resume admin session within the same tab ---- */
+(function resume() {
+  let ok = null;
+  try { ok = sessionStorage.getItem(SESSION_KEY); } catch (e) {}
+  if (ok === '1' && ADMIN_CONFIGURED) enterAdmin();
+})();
+</script>
+</body>
+</html>
