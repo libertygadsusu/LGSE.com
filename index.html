@@ -33,16 +33,10 @@
       <div class="ac-head">
         <div class="crest-sm"><img src="assets/logo.png" alt="" width="56" height="56"></div>
         <h2>View your <em>contributions</em></h2>
-        <p>Enter your full name <b>exactly as recorded</b> by your collector, together with your member ID, to open your own contribution sheet. If you have enabled a privacy-lock, sign in with your email and password instead.</p>
+        <p>Enter your full name <b>exactly as recorded</b> by your collector, together with your member ID, to open your own contribution sheet. Nothing here can be edited &mdash; this page is view&nbsp;only.</p>
       </div>
       <div class="ac-body">
-        <div class="mode-switch" role="tablist" aria-label="Sign-in method">
-          <button type="button" id="tabNameId" class="active" role="tab">Name + ID</button>
-          <button type="button" id="tabEmail" role="tab">Email + password</button>
-        </div>
-
-        <!-- name + id -->
-        <form id="nameIdForm" autocomplete="off" novalidate>
+        <form id="loginForm" autocomplete="off" novalidate>
           <div class="field">
             <label for="loginName">Full name</label>
             <div class="inputwrap">
@@ -61,50 +55,23 @@
               <input id="loginId" type="text" inputmode="numeric" placeholder="e.g. 1" autocorrect="off" spellcheck="false" required>
             </div>
           </div>
-          <button class="btn" type="submit" id="nameIdBtn">Open my sheet</button>
-        </form>
-
-        <!-- email + password -->
-        <form id="emailPwForm" class="hidden" autocomplete="off" novalidate>
-          <div class="field">
-            <label for="loginEmail">Email</label>
-            <div class="inputwrap">
-              <span class="ic" aria-hidden="true">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline></svg>
-              </span>
-              <input id="loginEmail" type="email" placeholder="you@example.com" autocapitalize="none" autocorrect="off" spellcheck="false" required>
-            </div>
+          <button class="btn" type="submit" id="loginBtn">Open my sheet</button>
+          <div class="authmsg err" id="loginMsg">
+            <span class="ic" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
+            </span>
+            <span id="loginMsgText">Access denied &mdash; the name and ID you entered do not match any member record. Please check the spelling of your name and your member ID, or contact your collector.</span>
           </div>
-          <div class="field">
-            <label for="loginPw">Password</label>
-            <div class="inputwrap pw">
-              <span class="ic" aria-hidden="true">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
-              </span>
-              <input id="loginPw" type="password" placeholder="Your password" autocomplete="current-password" required>
-              <button type="button" class="pw-toggle" data-target="loginPw" aria-label="Show password" aria-pressed="false">
-                <svg class="eye-show" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
-                <svg class="eye-hide hidden" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path><line x1="1" y1="1" x2="23" y2="23"></line></svg>
-              </button>
-            </div>
-          </div>
-          <button class="btn" type="submit" id="emailBtn">Sign in</button>
         </form>
-
-        <div class="authmsg err" id="loginMsg">
-          <span class="ic" aria-hidden="true">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
-          </span>
-          <span id="loginMsgText">Access denied &mdash; the name and ID you entered do not match any member record. Please check the spelling of your name and your member ID, or contact your collector.</span>
-        </div>
-
         <button class="btn sec" type="button" id="forgotBtn">I don&rsquo;t know my member ID</button>
       </div>
     </div>
     <div class="authlinks">
       Are you a collector or LGSE admin? <a href="admin.html">Admin sign in &rarr;</a><br>
-      <span id="dataNote"></span><br>
-      <span id="lockerModeNote"></span>
+      <span id="dataNote"></span>
+    </div>
+    <div id="forgotNote" class="authlinks hidden">
+      Your member ID is the number on your passbook and the same number your collector uses to mark your weekly contributions. If you have lost it, call the LGSE office on <a href="tel:+233547079851">054&nbsp;707&nbsp;9851</a>.
     </div>
   </section>
 
@@ -113,7 +80,7 @@
     <div class="sheet-top">
       <button class="back" id="backBtn" type="button">&larr; Back to sign in</button>
       <div class="sheet-id">
-        <h2><span id="m-name"></span><span id="m-lockbadge" class="lock-badge hidden">Privacy lock</span></h2>
+        <h2 id="m-name"></h2>
         <div class="meta">
           <span class="chip" id="m-cycle">CYCLE</span>
           <span class="verified" id="m-id"></span>
@@ -168,76 +135,6 @@
         </div>
       </div>
     </div>
-
-    <!-- ============ PRIVACY-LOCK PANEL ============ -->
-    <div id="lockPanel" class="lock-panel hidden">
-      <div class="lp-head">
-        <div class="lp-title">
-          <span class="ic" aria-hidden="true">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"></rect><path d="M7 11V7a4 4 0 0 1 8 0v4"></path></svg>
-          </span>
-          Privacy lock
-        </div>
-        <p id="lp-intro">Add an extra lock so only <b>you</b> can open this sheet. Create an account with your email and a password. After that, no one can view your sheet by just typing your name and ID &mdash; they must sign in with your email and password. Admins are still able to view every member.</p>
-      </div>
-      <div class="lp-body">
-        <div id="lpCreate">
-          <div class="lp-field">
-            <div class="lp-readonly"><span class="lbl">Member</span><b id="lpMember"></b></div>
-          </div>
-          <div class="lp-field">
-            <div class="lp-readonly"><span class="lbl">Phone on file</span><b id="lpPhone"></b></div>
-          </div>
-          <form id="lockerForm" autocomplete="off" novalidate>
-            <div class="field">
-              <label for="lockerEmail">Choose an email</label>
-              <div class="inputwrap">
-                <span class="ic" aria-hidden="true">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline></svg>
-                </span>
-                <input id="lockerEmail" type="email" placeholder="you@example.com" autocapitalize="none" autocorrect="off" spellcheck="false" required>
-              </div>
-            </div>
-            <div class="field">
-              <label for="lockerPw">Choose a password</label>
-              <div class="inputwrap pw">
-                <span class="ic" aria-hidden="true">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
-                </span>
-                <input id="lockerPw" type="password" placeholder="At least 6 characters" autocomplete="new-password" required>
-                <button type="button" class="pw-toggle" data-target="lockerPw" aria-label="Show password" aria-pressed="false">
-                  <svg class="eye-show" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
-                  <svg class="eye-hide hidden" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path><line x1="1" y1="1" x2="23" y2="23"></line></svg>
-                </button>
-              </div>
-            </div>
-            <div class="field">
-              <label for="lockerPw2">Confirm password</label>
-              <div class="inputwrap pw">
-                <span class="ic" aria-hidden="true">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
-                </span>
-                <input id="lockerPw2" type="password" placeholder="Re-enter password" autocomplete="new-password" required>
-                <button type="button" class="pw-toggle" data-target="lockerPw2" aria-label="Show password" aria-pressed="false">
-                  <svg class="eye-show" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
-                  <svg class="eye-hide hidden" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path><line x1="1" y1="1" x2="23" y2="23"></line></svg>
-                </button>
-              </div>
-            </div>
-            <button class="btn" type="submit" id="lockerBtn">Create my privacy-lock</button>
-            <div class="lock-status err hidden" id="lockerStatus"><span class="ic"></span><span id="lockerStatusText"></span></div>
-          </form>
-        </div>
-        <div id="lpActive" class="hidden">
-          <div class="lock-status">
-            <span class="ic" aria-hidden="true">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 12l2 2 4-4"></path><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>
-            </span>
-            <span id="lpActiveText">Privacy-lock is active. From now on, sign in with your email and password to view this sheet &mdash; your name + ID will no longer open it.</span>
-          </div>
-        </div>
-      </div>
-    </div>
   </section>
 
 </main>
@@ -247,223 +144,93 @@
   <div>Questions about your sheet? Call <a href="tel:+233547079851">054&nbsp;707&nbsp;9851</a></div>
 </div></footer>
 
-<!-- ============ HELP MODAL ============ -->
-<div class="modal-overlay" id="helpModal" aria-hidden="true">
-  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
-    <div class="m-head">
-      <span class="m-ic" aria-hidden="true">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
-      </span>
-      <h3 id="helpTitle">Finding your member ID</h3>
-      <button type="button" class="m-close" id="helpClose" aria-label="Close">&times;</button>
-    </div>
-    <div class="m-body">
-      <p>Your <b>member ID</b> is the number on your passbook and the same number your collector uses to mark your weekly contributions.</p>
-      <p>Enter your full name <b>exactly as it was recorded</b> by your collector (for example <i>Seyram Amegbletor</i>), together with that ID number.</p>
-      <div class="callout">
-        If you have lost your passbook or do not know your ID, call the LGSE office on <a href="tel:+233547079851"><b>054&nbsp;707&nbsp;9851</b></a> and they will look it up for you.
-      </div>
-      <div class="m-actions">
-        <button type="button" class="btn primary" id="helpOk">Got it</button>
-      </div>
-    </div>
-  </div>
-</div>
-
 <script src="lgse-sheet.js"></script>
 <script src="members.js" onerror="window.__membersLoadFailed=true"></script>
-<script src="locker-config.js"></script>
-<script src="firebase-config.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-database-compat.js"></script>
-<script src="lgse-locker.js"></script>
 <script>
 /* ============================================================
-   LGSE Member Portal  (with privacy-lock)
+   LGSE Member Portal
+   A member signs in with their recorded full name + member ID.
+   On a match they see ONLY their own read-only contribution sheet.
    ============================================================ */
 
+/* ---- demo fallback (only used if members.js fails to load) ---- */
 const DEMO_MEMBERS = [{"id":"LGSE-1001","name":"Ama Serwaa","phone":"024 111 2345","cycle":"january","weekly_amount":5,"marks":[{"symbol":"#","timestamp":1767398400,"count":1,"paid":5,"late":false,"actor_name":"K. Gad"},{"symbol":"\u2713","timestamp":1768003200,"count":1,"paid":5,"late":false,"actor_name":"K. Gad"},{"symbol":"#","timestamp":1768608000,"count":1,"paid":5,"late":false,"actor_name":"K. Gad"}]},{"id":"LGSE-1002","name":"Kofi Boateng","phone":"020 555 6789","cycle":"january","weekly_amount":10,"marks":[{"symbol":"#","timestamp":1767398400,"count":1,"paid":10,"late":false,"actor_name":"K. Gad"}]},{"id":"LGSE-1003","name":"Akosua Mensah","phone":"054 333 9012","cycle":"december","weekly_amount":5,"marks":[{"symbol":"#","timestamp":1798934400,"count":1,"paid":5,"late":false,"actor_name":"K. Gad"}]}];
 
 let MEMBERS = [];
 let DATA_SOURCE = 'demo';
 if (Array.isArray(window.LGSE_MEMBERS) && window.LGSE_MEMBERS.length) {
-  MEMBERS = window.LGSE_MEMBERS; DATA_SOURCE = 'live';
-} else { MEMBERS = DEMO_MEMBERS; }
-
-(function () {
-  const note = document.getElementById('dataNote');
-  if (DATA_SOURCE === 'live' && window.LGSE_MEMBERS_UPDATED_AT) note.textContent = 'Live data \u00B7 updated ' + window.LGSE_MEMBERS_UPDATED_AT;
-  else if (DATA_SOURCE === 'live') note.textContent = 'Live data.';
-  else note.innerHTML = '<b style="color:var(--gold2)">Demo data.</b> Sample records \u2014 connect members.js to show real members.';
-})();
-
-/* locker-mode note + admin visibility toggle */
-const LOCKER_ENABLED = (window.LGSE_LOCKER_ENABLED === true);
-(function () {
-  const el = document.getElementById('lockerModeNote');
-  if (!window.LGSELocker) { el.textContent = ''; return; }
-  let parts = [];
-  parts.push('Privacy-lock: ' + (LOCKER_ENABLED
-    ? '<span style="color:var(--green)">enabled for members</span>'
-    : '<span style="color:var(--faint)">disabled (admin can turn it on)</span>'));
-  if (window.LGSELocker.mode === 'firebase') {
-    parts.push('accounts: <span style="color:var(--green)">live</span>');
-  } else if (window.LGSELocker.mode === 'demo') {
-    parts.push('<b style="color:var(--gold2)">accounts: demo mode</b> ' +
-      (window.LGSE_FIREBASE_CONFIGURED === true
-        ? '(Firebase SDK did not load — offline?)'
-        : '(enable Email/Password in Firebase)'));
-  }
-  el.innerHTML = parts.join(' &middot; ');
-})();
-
-/* When the admin has NOT enabled the privacy-lock feature, hide the
-   email+password tab so members only see the name+ID gate. The
-   programmatic switch to email mode still works for any member who
-   already has a lock (so they can still sign in). */
-if (!LOCKER_ENABLED) {
-  const ms = document.querySelector('.mode-switch');
-  if (ms) ms.classList.add('hidden');
+  MEMBERS = window.LGSE_MEMBERS;
+  DATA_SOURCE = 'live';
+} else {
+  MEMBERS = DEMO_MEMBERS;
 }
 
+/* data note under the login card */
+(function () {
+  const note = document.getElementById('dataNote');
+  if (DATA_SOURCE === 'live' && window.LGSE_MEMBERS_UPDATED_AT) {
+    note.textContent = 'Live data \u00B7 updated ' + window.LGSE_MEMBERS_UPDATED_AT;
+  } else if (DATA_SOURCE === 'live') {
+    note.textContent = 'Live data.';
+  } else {
+    note.innerHTML = '<b style="color:var(--gold2)">Demo data.</b> Sample records \u2014 connect members.js to show real members.';
+  }
+})();
+
 const SESSION_KEY = 'lgse_member_id';
+
 const $ = (id) => document.getElementById(id);
-const authView = $('authview'), sheetView = $('sheet');
-const sessionPill = $('sessionPill'), sessionWho = $('sessionWho');
-const nameIdForm = $('nameIdForm'), emailPwForm = $('emailPwForm');
-const loginName = $('loginName'), loginId = $('loginId');
-const loginEmail = $('loginEmail'), loginPw = $('loginPw');
-const loginMsg = $('loginMsg'), loginMsgText = $('loginMsgText');
-const tabNameId = $('tabNameId'), tabEmail = $('tabEmail');
+const authView = $('authview');
+const sheetView = $('sheet');
+const sessionPill = $('sessionPill');
+const sessionWho = $('sessionWho');
+const loginForm = $('loginForm');
+const loginName = $('loginName');
+const loginId = $('loginId');
+const loginMsg = $('loginMsg');
+const loginMsgText = $('loginMsgText');
+const loginBtn = $('loginBtn');
 
-let currentMember = null, currentLocked = false;
+let currentMember = null;
 
-/* ---- view helpers ---- */
 function showMsg(text, kind) {
   loginMsgText.innerHTML = text;
   loginMsg.className = 'authmsg show ' + (kind || 'err');
 }
 function clearMsg() { loginMsg.className = 'authmsg err'; }
+
 function findMember(nameInput, idInput) {
   const wantName = lgseNormName(nameInput);
   const wantId = String(idInput).trim();
   if (!wantName || !wantId) return null;
-  return MEMBERS.find(m => lgseNormName(m.name) === wantName && String(m.id).trim() === wantId) || null;
-}
-function findMemberById(id) {
-  const wantId = String(id).trim();
-  return MEMBERS.find(m => String(m.id).trim() === wantId) || null;
+  return MEMBERS.find(m =>
+    lgseNormName(m.name) === wantName && String(m.id).trim() === wantId
+  ) || null;
 }
 
-function switchMode(which) {
-  const nameMode = (which === 'name');
-  tabNameId.classList.toggle('active', nameMode);
-  tabEmail.classList.toggle('active', !nameMode);
-  nameIdForm.classList.toggle('hidden', !nameMode);
-  emailPwForm.classList.toggle('hidden', nameMode);
-  clearMsg();
-  if (nameMode) loginName.focus(); else loginEmail.focus();
-}
-tabNameId.addEventListener('click', () => switchMode('name'));
-tabEmail.addEventListener('click', () => switchMode('email'));
-
-/* ---- password show/hide toggles ---- */
-document.querySelectorAll('.pw-toggle').forEach(btn => {
-  btn.addEventListener('click', () => {
-    const input = $(btn.dataset.target);
-    const show = input.type === 'password';
-    input.type = show ? 'text' : 'password';
-    btn.setAttribute('aria-pressed', String(show));
-    btn.querySelector('.eye-show').classList.toggle('hidden', show);
-    btn.querySelector('.eye-hide').classList.toggle('hidden', !show);
-  });
-});
-
-/* ---- open / close the sheet ---- */
-function openSheetFor(m, locked) {
-  currentMember = m; currentLocked = !!locked;
+function openSheetFor(m) {
+  currentMember = m;
   lgseRenderSheet(m);
-  $('m-lockbadge').classList.toggle('hidden', !currentLocked);
-  renderLockPanel(m);
   authView.classList.add('hidden');
   sheetView.classList.remove('hidden');
   sessionWho.textContent = m.name;
   sessionPill.classList.remove('hidden');
-  try { sessionStorage.setItem(SESSION_KEY, String(m.id)); } catch (e) {}
   window.scrollTo({ top: 0, behavior: 'instant' in window ? 'instant' : 'auto' });
 }
 
 function backToLogin() {
-  if (currentLocked && window.LGSELocker) {
-    window.LGSELocker.signOut();
-  }
-  currentMember = null; currentLocked = false;
+  currentMember = null;
   sheetView.classList.add('hidden');
   authView.classList.remove('hidden');
   sessionPill.classList.add('hidden');
   try { sessionStorage.removeItem(SESSION_KEY); } catch (e) {}
-  nameIdForm.reset(); emailPwForm.reset();
-  clearMsg(); switchMode('name');
+  loginForm.reset();
+  clearMsg();
+  loginName.focus();
   window.scrollTo({ top: 0, behavior: 'instant' in window ? 'instant' : 'auto' });
 }
 
-/* ---- privacy-lock panel ---- */
-function renderLockPanel(m) {
-  const panel = $('lockPanel');
-  $('lpMember').textContent = m.name + ' (ID ' + m.id + ')';
-  $('lpPhone').textContent = m.phone || '\u2014';
-  if (currentLocked) {
-    /* a member who already has a lock always sees their active status */
-    panel.classList.remove('hidden');
-    panel.classList.add('lp-active');
-    $('lpCreate').classList.add('hidden');
-    $('lpActive').classList.remove('hidden');
-    return;
-  }
-  if (!LOCKER_ENABLED) {
-    /* admin has not turned the feature on → hide the create panel */
-    panel.classList.add('hidden');
-    panel.classList.remove('lp-active');
-    return;
-  }
-  panel.classList.remove('hidden');
-  panel.classList.remove('lp-active');
-  $('lpCreate').classList.remove('hidden');
-  $('lpActive').classList.add('hidden');
-}
-function setLockerStatus(text, kind) {
-  const st = $('lockerStatus');
-  $('lockerStatusText').innerHTML = text;
-  st.className = 'lock-status ' + (kind || 'err');
-  if (text) st.classList.remove('hidden'); else st.classList.add('hidden');
-}
-$('lockerForm').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  if (!currentMember) return;
-  const email = $('lockerEmail').value;
-  const pw = $('lockerPw').value, pw2 = $('lockerPw2').value;
-  if (pw !== pw2) { setLockerStatus('The two passwords do not match.', 'err'); return; }
-  const btn = $('lockerBtn');
-  btn.disabled = true; btn.classList.add('loading'); setLockerStatus('', '');
-  try {
-    await window.LGSELocker.createLocker({
-      memberId: currentMember.id, name: currentMember.name,
-      phone: currentMember.phone, email: email, password: pw
-    });
-    currentLocked = true;
-    $('m-lockbadge').classList.remove('hidden');
-    renderLockPanel(currentMember);
-    setLockerStatus('Privacy-lock created. From now on, sign in with your email and password.', 'ok');
-  } catch (err) {
-    setLockerStatus(err.message || 'Could not create the privacy-lock.', 'err');
-  } finally {
-    btn.disabled = false; btn.classList.remove('loading');
-  }
-});
-
-/* ---- name + id submit ---- */
-nameIdForm.addEventListener('submit', async (e) => {
+loginForm.addEventListener('submit', (e) => {
   e.preventDefault();
   clearMsg();
   const m = findMember(loginName.value, loginId.value);
@@ -471,94 +238,29 @@ nameIdForm.addEventListener('submit', async (e) => {
     showMsg('Access denied &mdash; the name and ID you entered do not match any member record. Please check the spelling of your name and your member ID, or contact your collector.', 'err');
     return;
   }
-  if (window.LGSELocker) {
-    try {
-      const locked = await window.LGSELocker.hasLocker(m.id);
-      if (locked) {
-        switchMode('email');
-        showMsg('This member has a privacy-lock. Sign in with your email and password to view this sheet.', 'warn');
-        return;
-      }
-    } catch (_) {}
-  }
+  /* remember the session for this browser tab so a refresh keeps
+     the member signed in until they log out or close the tab */
   try { sessionStorage.setItem(SESSION_KEY, String(m.id)); } catch (e) {}
-  openSheetFor(m, false);
+  openSheetFor(m);
 });
 
-/* ---- email + password submit ---- */
-emailPwForm.addEventListener('submit', async (e) => {
-  e.preventDefault();
-  clearMsg();
-  if (!window.LGSELocker) { showMsg('Privacy-lock is not available on this site.', 'err'); return; }
-  const btn = $('emailBtn'); btn.disabled = true; btn.classList.add('loading');
-  try {
-    const rec = await window.LGSELocker.signInLocker(loginEmail.value, loginPw.value);
-    const m = findMemberById(rec.memberId);
-    if (!m) {
-      showMsg('Signed in, but your member record was not found in the current list. Contact the LGSE office.', 'err');
-      await window.LGSELocker.signOut();
-      return;
-    }
-    openSheetFor(m, true);
-  } catch (err) {
-    showMsg(err.message || 'Sign-in failed.', 'err');
-  } finally {
-    btn.disabled = false; btn.classList.remove('loading');
-  }
-});
-
-/* ---- back / logout ---- */
 $('backBtn').addEventListener('click', backToLogin);
 $('logoutBtn').addEventListener('click', backToLogin);
 
-/* ---- help modal ---- */
-const helpModal = $('helpModal');
-function openHelp() { helpModal.classList.add('show'); helpModal.setAttribute('aria-hidden','false'); }
-function closeHelp() { helpModal.classList.remove('show'); helpModal.setAttribute('aria-hidden','true'); }
-$('forgotBtn').addEventListener('click', openHelp);
-$('helpClose').addEventListener('click', closeHelp);
-$('helpOk').addEventListener('click', closeHelp);
-helpModal.addEventListener('click', (e) => { if (e.target === helpModal) closeHelp(); });
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && helpModal.classList.contains('show')) closeHelp(); });
+$('forgotBtn').addEventListener('click', () => {
+  const n = $('forgotNote');
+  n.classList.toggle('hidden');
+});
 
-/* ---- session resume ---- */
-async function resume() {
-  if (window.LGSELocker) {
-    try {
-      const rec = await window.LGSELocker.currentLocker();
-      if (rec) {
-        const m = findMemberById(rec.memberId);
-        if (m) { openSheetFor(m, true); return; }
-      }
-    } catch (_) {}
-  }
+/* ---- resume session after a refresh within the same tab ---- */
+(function resume() {
   let savedId = null;
   try { savedId = sessionStorage.getItem(SESSION_KEY); } catch (e) {}
   if (!savedId) return;
-  const m = findMemberById(savedId);
-  if (!m) { try { sessionStorage.removeItem(SESSION_KEY); } catch (e) {} return; }
-  if (window.LGSELocker) {
-    try {
-      const locked = await window.LGSELocker.hasLocker(m.id);
-      if (locked) {
-        switchMode('email');
-        showMsg('This member now has a privacy-lock. Sign in with your email and password.', 'warn');
-        try { sessionStorage.removeItem(SESSION_KEY); } catch (e) {}
-        return;
-      }
-    } catch (_) {}
-  }
-  openSheetFor(m, false);
-}
-if (window.LGSELocker && window.LGSELocker.mode === 'firebase' && window.LGSELocker.onAuthChange) {
-  window.LGSELocker.onAuthChange(rec => {
-    if (rec && !currentMember) {
-      const m = findMemberById(rec.memberId);
-      if (m) openSheetFor(m, true);
-    }
-  });
-}
-resume();
+  const m = MEMBERS.find(x => String(x.id) === String(savedId));
+  if (m) openSheetFor(m);
+  else { try { sessionStorage.removeItem(SESSION_KEY); } catch (e) {} }
+})();
 </script>
 </body>
 </html>
