@@ -3,381 +3,179 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>LGSE &middot; Admin Portal</title>
-<meta name="description" content="Liberty Gad Susu Enterprise — admin sign in to search and view any member's contribution sheet.">
+<meta name="theme-color" content="#0b1114">
+<title>LGSE · Admin Workspace</title>
+<meta name="description" content="Liberty Gad Susu Enterprise — secure administration, member registration, contribution marking and SMS." />
 <link rel="stylesheet" href="lgse.css">
+<link rel="stylesheet" href="site-premium.css">
+<link rel="stylesheet" href="admin.css">
 <link rel="icon" type="image/png" href="assets/logo.png">
-<meta name="robots" content="noindex,nofollow">
 </head>
-<body>
-
-<header class="topbar"><div class="wrap topbar-inner">
-  <div class="brand">
-    <img src="assets/logo.png" alt="LGSE logo" width="44" height="44">
-    <div>
-      <div class="name">LGSE</div>
-      <div class="sub">Admin Portal</div>
+<body class="admin-body">
+<header class="topbar admin-topbar">
+  <div class="wrap topbar-inner">
+    <a class="brand admin-brand" href="index.html" aria-label="LGSE member portal">
+      <img src="assets/logo.png" alt="LGSE logo" width="46" height="46">
+      <div><div class="name">LGSE</div><div class="sub">ADMIN WORKSPACE</div></div>
+    </a>
+    <div class="admin-top-actions">
+      <span class="secure-indicator"><span></span> Secure workspace</span>
+      <div id="sessionPill" class="session hidden"><span class="who" id="sessionWho">Admin</span><button id="logoutBtn" type="button">Log out</button></div>
     </div>
   </div>
-  <div id="sessionPill" class="session hidden">
-    <span class="badge-admin">Admin</span>
-    <span class="who" id="sessionWho">&mdash;</span>
-    <button id="logoutBtn" type="button" title="Sign out">Log out</button>
-  </div>
-  <div class="mode"><span class="dot"></span><span class="txt">Admin&nbsp;&middot;&nbsp;view&nbsp;any&nbsp;member</span></div>
-</div></header>
+</header>
 
-<main class="wrap">
-
-  <!-- ============ ADMIN LOGIN ============ -->
-  <section id="authview" class="authview">
-    <div class="authcard">
-      <div class="ac-head">
-        <div class="crest-sm"><img src="assets/logo.png" alt="" width="56" height="56"></div>
-        <h2>Admin <em>sign in</em></h2>
-        <p>Collectors and LGSE office staff only. Enter the admin passphrase to search and view any member&rsquo;s contribution sheet.</p>
+<main class="wrap admin-main">
+  <section id="authview" class="admin-auth-layout">
+    <div class="auth-story">
+      <div class="story-kicker">LIBERTY GAD SUSU ENTERPRISE</div>
+      <h1>One workspace.<br><em>Every member matter.</em></h1>
+      <p>Manage member records, mark contributions and communicate with members from one secure place.</p>
+      <div class="story-points">
+        <div><span class="story-icon">01</span><span><b>Member records</b><small>Register and find contributors.</small></span></div>
+        <div><span class="story-icon">02</span><span><b>Contribution tracking</b><small>Record payments with a clear history.</small></span></div>
+        <div><span class="story-icon">03</span><span><b>Member communication</b><small>Send approved SMS from LGSE.</small></span></div>
       </div>
-      <div class="ac-body">
-        <form id="loginForm" autocomplete="off" novalidate>
-          <div class="field">
-            <label for="loginPass">Admin passphrase</label>
-            <div class="inputwrap pw">
-              <span class="ic" aria-hidden="true">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
-              </span>
-              <input id="loginPass" type="password" placeholder="Admin passphrase" autocorrect="off" spellcheck="false" required>
-              <button type="button" class="pw-toggle" data-target="loginPass" aria-label="Show passphrase" aria-pressed="false">
-                <svg class="eye-show" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
-                <svg class="eye-hide hidden" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path><line x1="1" y1="1" x2="23" y2="23"></line></svg>
-              </button>
-            </div>
+    </div>
+    <div class="admin-auth-card">
+      <div class="auth-logo"><img src="assets/logo.png" alt="LGSE" width="64" height="64"></div>
+      <div class="eyebrow">STAFF ACCESS</div>
+      <h2>Welcome <em>back.</em></h2>
+      <p class="auth-copy">Sign in with your authorized LGSE administrator email and password.</p>
+      <form id="loginForm" class="admin-form" autocomplete="on">
+        <label for="loginEmail">Email address</label>
+        <input id="loginEmail" type="email" placeholder="admin@example.com" autocomplete="username" required>
+        <label for="loginPassword">Password</label>
+        <input id="loginPassword" type="password" placeholder="Your password" autocomplete="current-password" required>
+        <button class="admin-primary full" id="loginBtn" type="submit">Sign in securely <span>→</span></button>
+        <div id="loginMsg" class="form-feedback hidden" role="alert"></div>
+      </form>
+      <div class="auth-foot"><span class="shield-mark">◆</span> Access is restricted to accounts assigned the LGSE admin role.</div>
+      <a class="member-return" href="index.html">← Return to member portal</a>
+    </div>
+  </section>
+
+  <section id="adminApp" class="hidden">
+    <div class="workspace-heading">
+      <div><div class="eyebrow">CONTROL CENTRE</div><h1>Good day, <em id="welcomeName">Admin</em></h1><p>Here is the current LGSE member and collection overview.</p></div>
+      <div class="workspace-date"><span class="live-dot"></span><span>Connected to Firebase</span></div>
+    </div>
+
+    <nav class="admin-nav" aria-label="Admin sections">
+      <button class="active" data-page="overview">Overview</button>
+      <button data-page="members">Members</button>
+      <button data-page="register">Register member</button>
+      <button data-page="sms">SMS centre</button>
+      <button data-page="admins">Admin accounts</button>
+    </nav>
+    <div id="globalStatus" class="global-status hidden" role="status"></div>
+
+    <section class="admin-page" id="page-overview">
+      <div class="section-heading"><div><div class="eyebrow">AT A GLANCE</div><h2>Enterprise overview</h2><p>Live totals pulled directly from the LGSE database.</p></div><button class="admin-quiet" id="refreshBtn" type="button">↻ Refresh data</button></div>
+      <div class="metric-grid">
+        <article class="metric-card"><span class="metric-label">REGISTERED MEMBERS</span><strong id="metricMembers">—</strong><small>Current member records</small><span class="metric-icon">♙</span></article>
+        <article class="metric-card"><span class="metric-label">TOTAL SAVINGS MARKED</span><strong id="metricSavings">GH₵ 0</strong><small>Based on recorded contributions</small><span class="metric-icon">◈</span></article>
+        <article class="metric-card"><span class="metric-label">WEEKLY BOXES MARKED</span><strong id="metricBoxes">0</strong><small>Across all current member cycles</small><span class="metric-icon">▦</span></article>
+        <article class="metric-card"><span class="metric-label">ADMIN ACCOUNTS</span><strong id="metricAdmins">—</strong><small>Authorized LGSE staff</small><span class="metric-icon">♧</span></article>
+      </div>
+      <div class="overview-grid">
+        <article class="panel-card quick-panel"><div class="panel-heading"><div><div class="eyebrow">QUICK ACTIONS</div><h3>Move work forward</h3></div></div>
+          <div class="quick-actions">
+            <button data-go="register" class="quick-action"><span class="quick-symbol">＋</span><span><b>Register a member</b><small>Add a new contributor record</small></span><span class="arrow">→</span></button>
+            <button data-go="members" class="quick-action"><span class="quick-symbol">▤</span><span><b>Find a member</b><small>Open records and mark payments</small></span><span class="arrow">→</span></button>
+            <button data-go="sms" class="quick-action"><span class="quick-symbol">✉</span><span><b>Send an SMS</b><small>Reach one or many members</small></span><span class="arrow">→</span></button>
+            <button data-go="admins" class="quick-action"><span class="quick-symbol">♙</span><span><b>Register an admin</b><small>Give approved staff secure access</small></span><span class="arrow">→</span></button>
           </div>
-          <button class="btn" type="submit" id="loginBtn">Sign in</button>
-          <div class="authmsg err" id="loginMsg">
-            <span class="ic" aria-hidden="true">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
-            </span>
-            <span id="loginMsgText">Wrong passphrase. Please try again.</span>
-          </div>
-          <div class="authmsg warn" id="configMsg">
-            <span class="ic" aria-hidden="true">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
-            </span>
-            <span><b>Admin access is not configured yet.</b> The site owner must add the GitHub secret <code>LGSE_ADMIN_PASS</code> and run the &ldquo;Refresh LGSE member data&rdquo; workflow. See the README for the one-time setup steps.</span>
-          </div>
+        </article>
+        <article class="panel-card recent-panel"><div class="panel-heading"><div><div class="eyebrow">RECENT MEMBERS</div><h3>Latest registrations</h3></div><button class="text-action" data-go="members" type="button">View all →</button></div><div id="recentMembers" class="recent-list"></div></article>
+      </div>
+      <article class="panel-card"><div class="panel-heading"><div><div class="eyebrow">SYSTEM STATUS</div><h3>Connected services</h3></div></div><div class="service-grid"><div class="service-row"><span class="service-indicator"></span><span><b>Firebase Authentication</b><small>Admin identity and access control</small></span><strong>Connected</strong></div><div class="service-row"><span class="service-indicator"></span><span><b>Realtime Database</b><small>Members and contribution records</small></span><strong>Connected</strong></div><div class="service-row"><span class="service-indicator pending"></span><span><b>Arkesel SMS gateway</b><small>Available after the secure SMS function is deployed</small></span><strong id="smsStatusLabel">Setup required</strong></div></div></article>
+    </section>
+
+    <section class="admin-page hidden" id="page-members">
+      <div class="section-heading"><div><div class="eyebrow">MEMBER DIRECTORY</div><h2>All members</h2><p>Search by member name, member ID or phone number.</p></div><button class="admin-primary" data-go="register" type="button">＋ Register member</button></div>
+      <div class="directory-tools"><input id="memberSearch" type="search" placeholder="Search members…"><select id="cycleFilter"><option value="all">All cycles</option></select><span id="memberCountLabel" class="count-label">0 members</span></div>
+      <div id="memberDirectory" class="member-directory"></div>
+      <div id="memberEmpty" class="empty-state hidden"><b>No matching members</b><span>Try another name, ID or phone number.</span></div>
+    </section>
+
+    <section class="admin-page hidden" id="page-register">
+      <div class="section-heading"><div><div class="eyebrow">NEW CONTRIBUTOR</div><h2>Register a member</h2><p>Create the member's record in the live LGSE database.</p></div></div>
+      <div class="form-layout"><article class="panel-card form-panel"><form id="memberForm" class="admin-form two-col-form">
+        <div class="form-field"><label for="newMemberId">Member ID</label><input id="newMemberId" readonly value="Assigned automatically"></div>
+        <div class="form-field"><label for="newCycle">Savings cycle</label><select id="newCycle"><option value="december">December</option></select></div>
+        <div class="form-field span-two"><label for="newMemberName">Full name</label><input id="newMemberName" type="text" placeholder="Enter member's full name" required maxlength="90"></div>
+        <div class="form-field"><label for="newMemberPhone">Phone number</label><input id="newMemberPhone" type="tel" placeholder="024 000 0000" required inputmode="tel"></div>
+        <div class="form-field"><label for="newWeeklyAmount">Weekly contribution (GH₵)</label><input id="newWeeklyAmount" type="number" min="1" step="1" value="5" required></div>
+        <div class="form-actions span-two"><button class="admin-primary" type="submit" id="createMemberBtn">Save member record</button><span class="muted-note">A new member ID is assigned automatically.</span></div>
+        <div id="memberFormMsg" class="form-feedback span-two hidden" role="status"></div>
+      </form></article><aside class="side-note"><span class="side-note-icon">✦</span><h3>Good records build trust.</h3><p>Double-check the member's name and phone number before saving. The member ID is generated for you and should be written in the member's passbook.</p></aside></div>
+    </section>
+
+    <section class="admin-page hidden" id="page-detail">
+      <div class="section-heading"><div><div class="eyebrow">MEMBER RECORD</div><h2 id="detailTitle">Member details</h2><p>Review the contribution history and record a new payment.</p></div><button class="admin-quiet" data-go="members" type="button">← Back to members</button></div>
+      <div class="detail-actions"><button class="admin-primary" id="detailSmsBtn" type="button">✉ Send SMS to this member</button></div>
+      <article class="panel-card mark-panel"><div class="panel-heading"><div><div class="eyebrow">RECORD PAYMENT</div><h3>Mark a contribution</h3><p>Save the contribution immediately to the live member record.</p></div><span class="mark-chip">● LIVE UPDATE</span></div>
+        <form id="markForm" class="admin-form mark-form">
+          <div class="form-field"><label for="markWeeks">Weeks / boxes to mark</label><input id="markWeeks" type="number" min="1" max="51" step="1" value="1" required></div>
+          <div class="form-field"><label for="markAmount">Amount received (GH₵)</label><input id="markAmount" type="number" min="1" step="1" required></div>
+          <div class="form-field checkbox-field"><label><input id="markLate" type="checkbox"> Mark as paid late</label></div>
+          <div class="mark-summary" id="markSummary">Amount is calculated from the member's weekly contribution.</div>
+          <button class="admin-primary" id="saveMarkBtn" type="submit">Save contribution mark</button>
+          <div id="markFormMsg" class="form-feedback hidden" role="status"></div>
         </form>
+      </article>
+      <div class="detail-stats stats">
+        <div class="stat"><div class="k">Saved so far</div><div class="v gold" id="s-total">—</div><div class="s" id="s-total-sub">—</div></div>
+        <div class="stat"><div class="k">Boxes marked</div><div class="v" id="s-boxes">—</div><div class="s" id="s-boxes-sub">—</div></div>
+        <div class="stat"><div class="k">Cycle target</div><div class="v" id="s-target">—</div><div class="s" id="s-target-sub">—</div></div>
+        <div class="stat"><div class="k">Last payment</div><div class="v" id="s-last">—</div><div class="s" id="s-last-sub">—</div></div>
+        <div class="stat"><div class="k">Weeks behind</div><div class="v" id="s-behind">—</div><div class="s" id="s-behind-sub">—</div></div>
       </div>
-    </div>
-    <div class="authlinks">
-      Are you a member? <a href="index.html">Member sign in &rarr;</a>
-    </div>
+      <div class="detail-member-head"><div><h3 id="m-name">Member</h3><div class="meta"><span class="chip" id="m-cycle">CYCLE</span><span class="verified" id="m-id"></span><span class="verified" id="m-phone"></span></div></div><span class="weekly-note">Weekly: GH₵ <b id="wamt">5</b></span></div>
+      <div class="legend"><span class="li"><span class="swatch paid"></span> Paid week</span><span class="li"><span class="swatch today"></span> Paid today</span><span class="li"><span class="swatch late"></span> Paid late</span><span class="li"><span class="swatch empty"></span> Not marked</span></div>
+      <article class="panel-card contribution-sheet"><h3>51-week contribution sheet</h3><div class="boxes" id="boxes"></div><div class="hist"><h3>Payment history</h3><div class="tablewrap"><table><thead><tr><th>Date</th><th>Weeks</th><th>Symbol</th><th>Amount</th><th>Status</th><th>Recorded by</th></tr></thead><tbody id="histbody"></tbody><tfoot><tr><td colspan="3">Total</td><td class="c-gold" id="h-total"></td><td colspan="2" id="h-count"></td></tr></tfoot></table></div></div></article>
+    </section>
+
+    <section class="admin-page hidden" id="page-sms">
+      <div class="section-heading"><div><div class="eyebrow">MEMBER COMMUNICATION</div><h2>SMS centre</h2><p>Send payment updates, reminders and important LGSE notices.</p></div><span class="mark-chip">ARKESEL GATEWAY</span></div>
+      <div class="sms-layout"><article class="panel-card sms-compose"><div class="panel-heading"><div><div class="eyebrow">NEW MESSAGE</div><h3>Compose SMS</h3></div><span class="sms-bubble-icon">✉</span></div>
+        <form id="smsForm" class="admin-form">
+          <div class="form-field"><label for="smsAudience">Recipients</label><select id="smsAudience"><option value="all">All members with a valid phone</option><option value="single">One member</option></select></div>
+          <div class="form-field hidden" id="smsSingleWrap"><label for="smsSingleMember">Choose member</label><select id="smsSingleMember"></select></div>
+          <div class="recipient-count"><span>Eligible recipients</span><strong id="smsRecipientCount">0</strong></div>
+          <div class="form-field"><label for="smsMessage">Message</label><textarea id="smsMessage" rows="6" maxlength="1000" placeholder="Write your message to LGSE members…" required></textarea><div class="char-row"><span>Keep your message clear and respectful.</span><span id="smsCharCount">0 / 1000</span></div></div>
+          <div class="sms-templates"><span>Quick templates</span><button type="button" data-template="reminder">Payment reminder</button><button type="button" data-template="notice">General notice</button><button type="button" data-template="advance">Member Advance</button></div>
+          <label class="consent-line"><input type="checkbox" id="smsConfirm" required> I have checked the recipients and message before sending.</label>
+          <button class="admin-primary full" id="sendSmsBtn" type="submit">Send SMS <span>→</span></button>
+          <div id="smsFormMsg" class="form-feedback hidden" role="status"></div>
+        </form>
+      </article><aside class="sms-aside"><article class="panel-card"><div class="eyebrow">BEFORE YOU SEND</div><h3>Member-first communication</h3><ul class="sms-guidance"><li>Confirm phone numbers are correct.</li><li>Use clear language and avoid sharing sensitive account details.</li><li>Only send messages that members should receive.</li><li>SMS charges are based on Arkesel usage.</li></ul><div class="sms-security-note"><b>Protected API access</b><span>The Arkesel API key stays on the server. It is never stored in this website's JavaScript.</span></div></article><article class="panel-card"><div class="eyebrow">RECENT ACTIVITY</div><h3>SMS history</h3><div id="smsHistory" class="sms-history"><span class="muted-note">No messages loaded yet.</span></div></article></aside></div>
+    </section>
+
+    <section class="admin-page hidden" id="page-admins">
+      <div class="section-heading"><div><div class="eyebrow">STAFF ACCESS</div><h2>Admin accounts</h2><p>Only an existing administrator can create another administrator account.</p></div></div>
+      <div class="form-layout"><article class="panel-card form-panel"><div class="panel-heading"><div><div class="eyebrow">AUTHORIZED STAFF</div><h3>Register an administrator</h3></div></div>
+        <form id="adminForm" class="admin-form">
+          <div class="form-field"><label for="newAdminName">Staff full name</label><input id="newAdminName" type="text" required maxlength="80" placeholder="Enter staff name"></div>
+          <div class="form-field"><label for="newAdminEmail">Email address</label><input id="newAdminEmail" type="email" required placeholder="staff@example.com"></div>
+          <div class="form-field"><label for="newAdminPassword">Temporary password</label><input id="newAdminPassword" type="password" minlength="8" autocomplete="new-password" required placeholder="At least 8 characters"></div>
+          <div class="form-field"><label for="newAdminPassword2">Confirm password</label><input id="newAdminPassword2" type="password" minlength="8" autocomplete="new-password" required placeholder="Enter password again"></div>
+          <button class="admin-primary" type="submit" id="createAdminBtn">Create admin account</button>
+          <div id="adminFormMsg" class="form-feedback hidden" role="status"></div>
+        </form>
+      </article><aside class="side-note"><span class="side-note-icon">♢</span><h3>Protect staff access.</h3><p>Only register trusted collectors or office staff. Each person gets their own email and password. Never share one admin login between multiple people.</p><div class="security-callout">New accounts receive the admin role only after an existing admin creates them from this signed-in workspace.</div></aside></div>
+      <article class="panel-card admin-list-panel"><div class="panel-heading"><div><div class="eyebrow">AUTHORIZED TEAM</div><h3>Registered administrators</h3></div></div><div id="adminList" class="admin-list"></div></article>
+    </section>
   </section>
-
-  <!-- ============ SEARCH VIEW (admin) ============ -->
-  <section id="searchview" class="hidden">
-    <div class="hero">
-      <div class="crest"><img src="assets/logo.png" alt="" width="96" height="96"></div>
-      <h1>Search any <em>contributor</em></h1>
-      <p class="lead">Search a member by name, ID or phone to open their read-only contribution sheet for the current cycle. Everything here is view only &mdash; marks are entered on the collection app.</p>
-      <div class="searchshell">
-        <div class="searchrow">
-          <span class="glass" aria-hidden="true">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-          </span>
-          <input id="q" type="text" placeholder="Search name, ID or phone&hellip;" autocomplete="off" spellcheck="false" aria-label="Search contributors by name, ID or phone">
-          <button id="clear" class="clear" type="button" aria-label="Clear search">&times;</button>
-        </div>
-        <div class="hints">
-          <span class="lbl">Filter</span>
-          <button type="button" data-q="">All</button>
-          <button type="button" data-q="november">November</button>
-          <button type="button" data-q="december">December</button>
-        </div>
-      </div>
-      <div class="databanner ok" id="databanner">
-        <b id="db-label" style="color:var(--green)">Live data.</b>
-        <span id="db-text">Loaded from the LGSE Firebase export.<span class="when"></span></span>
-      </div>
-      <div class="databanner" id="lockerBanner" style="margin-top:14px;text-align:left">
-        <b id="lb-label">Privacy-lock:</b>
-        <span id="lb-text"></span>
-      </div>
-    </div>
-    <ul id="results" aria-live="polite"></ul>
-    <div id="noresult" class="empty hidden">
-      <span class="big">&#128269;</span>
-      <b>No contributor found.</b><br>
-      Check the spelling, or try the member ID or phone number.
-    </div>
-    <div id="startnote" class="empty">
-      <span class="big">&#128075;</span>
-      Start typing above to find a record, or click <b>All</b> to list every member.
-    </div>
-  </section>
-
-  <!-- ============ SHEET (admin view of one member) ============ -->
-  <section id="sheet" aria-label="Contribution sheet" class="hidden">
-    <div class="sheet-top">
-      <button class="back" id="backBtn" type="button">&larr; Back to search</button>
-      <div class="sheet-id">
-        <h2 id="m-name"></h2>
-        <div class="meta">
-          <span class="chip" id="m-cycle">CYCLE</span>
-          <span class="verified" id="m-id"></span>
-          <span class="verified" id="m-phone"></span>
-        </div>
-      </div>
-    </div>
-
-    <div class="rob">
-      <span class="lock" aria-hidden="true">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
-      </span>
-      <div><b>View-only sheet.</b> Marks are entered by collectors on the LGSE collection app. Nothing can be edited from this page.</div>
-    </div>
-
-    <div class="stats">
-      <div class="stat"><div class="k">Saved so far</div><div class="v gold" id="s-total">&mdash;</div><div class="s" id="s-total-sub">&mdash;</div></div>
-      <div class="stat"><div class="k">Boxes marked</div><div class="v" id="s-boxes">&mdash;</div><div class="s" id="s-boxes-sub">&mdash;</div></div>
-      <div class="stat"><div class="k">Cycle target</div><div class="v" id="s-target">&mdash;</div><div class="s" id="s-target-sub">&mdash;</div></div>
-      <div class="stat"><div class="k">Last payment</div><div class="v" id="s-last">&mdash;</div><div class="s" id="s-last-sub">&mdash;</div></div>
-      <div class="stat"><div class="k">Weeks behind</div><div class="v" id="s-behind">&mdash;</div><div class="s" id="s-behind-sub">&mdash;</div></div>
-    </div>
-
-    <div class="legend">
-      <span class="li"><span class="swatch paid"></span> Paid week</span>
-      <span class="li"><span class="swatch today"></span> Paid today</span>
-      <span class="li"><span class="swatch late"></span> Paid late</span>
-      <span class="li"><span class="swatch empty"></span> Not yet marked</span>
-      <span class="li" style="margin-left:auto;color:var(--faint)"># / &check; alternate weekly</span>
-    </div>
-
-    <div class="sheet">
-      <h3>Contribution sheet</h3>
-      <div class="note">51 weekly boxes &middot; GH&#8373;<span id="wamt">5</span> per week &middot; symbols alternate # and &check;</div>
-      <div class="boxes" id="boxes"></div>
-      <div class="hist">
-        <h3>Payment history</h3>
-        <div class="note">Every payment recorded by a collector, newest first.</div>
-        <div class="tablewrap">
-          <table>
-            <thead><tr><th>Date</th><th>Weeks</th><th>Symbol</th><th>Amount</th><th>Status</th><th>Recorded by</th></tr></thead>
-            <tbody id="histbody"></tbody>
-            <tfoot><tr><td colspan="3">Total</td><td class="c-gold" id="h-total"></td><td colspan="2" id="h-count"></td></tr></tfoot>
-          </table>
-        </div>
-      </div>
-    </div>
-  </section>
-
 </main>
+<footer class="admin-footer"><div class="wrap footer-inner"><div><span class="org">Liberty Gad Susu Enterprise</span> <span>· Secure administration</span></div><div>Support: <a href="tel:+233547079851">054 707 9851</a></div></div></footer>
 
-<footer><div class="wrap fl">
-  <div><span class="org">Liberty Gad Susu Enterprise</span> &middot; Admin portal &middot; view-only</div>
-  <div>Call <a href="tel:+233547079851">054&nbsp;707&nbsp;9851</a></div>
-</div></footer>
-
+<script src="firebase-config.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-database-compat.js"></script>
 <script src="lgse-sheet.js"></script>
-<script src="members.js" onerror="window.__membersLoadFailed=true"></script>
-<script src="locker-config.js"></script>
-<script src="admin-auth.js" onerror="window.__adminAuthLoadFailed=true"></script>
-<script>
-/* ============================================================
-   LGSE Admin Portal
-   Admin signs in with a passphrase. The passphrase hash + salt are
-   generated by the GitHub Action from the LGSE_ADMIN_PASS secret and
-   written into admin-auth.js. The browser hashes the entered
-   passphrase (SHA-256, salted) and compares — the raw passphrase is
-   never stored in the repo.
-   ============================================================ */
-
-const DEMO_MEMBERS = [{"id":"LGSE-1001","name":"Ama Serwaa","phone":"024 111 2345","cycle":"january","weekly_amount":5,"marks":[{"symbol":"#","timestamp":1767398400,"count":1,"paid":5,"late":false,"actor_name":"K. Gad"}]},{"id":"LGSE-1002","name":"Kofi Boateng","phone":"020 555 6789","cycle":"january","weekly_amount":10,"marks":[{"symbol":"#","timestamp":1767398400,"count":1,"paid":10,"late":false,"actor_name":"K. Gad"}]},{"id":"LGSE-1003","name":"Akosua Mensah","phone":"054 333 9012","cycle":"december","weekly_amount":5,"marks":[{"symbol":"#","timestamp":1798934400,"count":1,"paid":5,"late":false,"actor_name":"K. Gad"}]}];
-
-let MEMBERS = [];
-let DATA_SOURCE = 'demo';
-if (Array.isArray(window.LGSE_MEMBERS) && window.LGSE_MEMBERS.length) {
-  MEMBERS = window.LGSE_MEMBERS;
-  DATA_SOURCE = 'live';
-} else {
-  MEMBERS = DEMO_MEMBERS;
-}
-
-const SESSION_KEY = 'lgse_admin_ok';
-const $ = (id) => document.getElementById(id);
-const authView = $('authview');
-const searchView = $('searchview');
-const sheetView = $('sheet');
-const sessionPill = $('sessionPill');
-const sessionWho = $('sessionWho');
-const loginForm = $('loginForm');
-const loginPass = $('loginPass');
-const loginMsg = $('loginMsg');
-const loginMsgText = $('loginMsgText');
-const configMsg = $('configMsg');
-const loginBtn = $('loginBtn');
-
-/* admin-auth.js is expected to define:
-     window.LGSE_ADMIN_CONFIGURED = true|false
-     window.LGSE_ADMIN_PASS_HASH  = "<hex sha256 of salt:pass>"
-     window.LGSE_ADMIN_PASS_SALT  = "<random salt>"
-   If it is missing or not configured, the admin page stays locked. */
-const ADMIN_CONFIGURED = (window.LGSE_ADMIN_CONFIGURED === true) &&
-  typeof window.LGSE_ADMIN_PASS_HASH === 'string' &&
-  typeof window.LGSE_ADMIN_PASS_SALT === 'string';
-
-if (!ADMIN_CONFIGURED) {
-  loginBtn.disabled = true;
-  loginPass.disabled = true;
-  configMsg.classList.add('show');
-  loginMsg.classList.remove('show');
-}
-
-function showMsg(text) {
-  loginMsgText.innerHTML = text;
-  loginMsg.classList.add('show');
-}
-
-async function sha256Hex(text) {
-  const enc = new TextEncoder();
-  const data = enc.encode(text);
-  const buf = await crypto.subtle.digest('SHA-256', data);
-  return Array.from(new Uint8Array(buf))
-    .map(b => b.toString(16).padStart(2, '0'))
-    .join('');
-}
-
-/* passphrase show/hide toggle */
-document.querySelectorAll('.pw-toggle').forEach(btn => {
-  btn.addEventListener('click', () => {
-    const input = document.getElementById(btn.dataset.target);
-    const show = input.type === 'password';
-    input.type = show ? 'text' : 'password';
-    btn.setAttribute('aria-pressed', String(show));
-    btn.querySelector('.eye-show').classList.toggle('hidden', show);
-    btn.querySelector('.eye-hide').classList.toggle('hidden', !show);
-  });
-});
-
-loginForm.addEventListener('submit', async (e) => {
-  e.preventDefault();
-  if (!ADMIN_CONFIGURED) return;
-  loginBtn.disabled = true;
-  const pass = loginPass.value;
-  const hash = await sha256Hex(window.LGSE_ADMIN_PASS_SALT + ':' + pass);
-  if (hash === window.LGSE_ADMIN_PASS_HASH) {
-    try { sessionStorage.setItem(SESSION_KEY, '1'); } catch (e) {}
-    enterAdmin();
-  } else {
-    loginBtn.disabled = false;
-    showMsg('Wrong passphrase. Please try again.');
-    loginPass.select();
-  }
-});
-
-/* ---- admin search + sheet wiring (full view of all members) ---- */
-const qEl = $('q'), results = $('results'), noResult = $('noresult'), startNote = $('startnote');
-let current = null;
-
-function matches(m, query) {
-  const q = query.trim().toLowerCase();
-  if (!q) return true;
-  return [m.name, m.id, m.phone, m.cycle].some(v =>
-    String(v || '').toLowerCase().includes(q));
-}
-
-function render() {
-  const q = qEl.value;
-  $('clear').classList.toggle('show', q.length > 0);
-  startNote.style.display = (q.trim() === '' && !current) ? '' : 'none';
-  const hits = MEMBERS.filter(m => matches(m, q));
-  results.innerHTML = '';
-  noResult.classList.toggle('hidden', !(q.trim() !== '' && hits.length === 0));
-  for (const m of hits) {
-    results.appendChild(lgseBuildHit(m, () => openSheet(m)));
-  }
-}
-
-qEl.addEventListener('input', render);
-$('clear').addEventListener('click', () => { qEl.value = ''; render(); qEl.focus(); });
-document.querySelectorAll('.hints button').forEach(b =>
-  b.addEventListener('click', () => { qEl.value = b.dataset.q; render(); qEl.focus(); }));
-
-function openSheet(m) {
-  current = m;
-  lgseRenderSheet(m);
-  searchView.classList.add('hidden');
-  sheetView.classList.remove('hidden');
-  window.scrollTo({ top: 0, behavior: 'instant' in window ? 'instant' : 'auto' });
-}
-
-$('backBtn').addEventListener('click', () => {
-  current = null;
-  sheetView.classList.add('hidden');
-  searchView.classList.remove('hidden');
-  render();
-  window.scrollTo({ top: 0, behavior: 'instant' in window ? 'instant' : 'auto' });
-});
-
-function enterAdmin() {
-  authView.classList.add('hidden');
-  searchView.classList.remove('hidden');
-  sessionWho.textContent = 'Admin';
-  sessionPill.classList.remove('hidden');
-  /* data banner */
-  const banner = $('databanner');
-  if (DATA_SOURCE === 'live') {
-    banner.className = 'databanner ok';
-    $('db-label').textContent = 'Live data.';
-    $('db-label').style.color = 'var(--green)';
-    if (window.LGSE_MEMBERS_UPDATED_AT) {
-      banner.querySelector('.when').textContent = ' \u00B7 updated ' + window.LGSE_MEMBERS_UPDATED_AT;
-    }
-  } else {
-    banner.className = 'databanner warn';
-    $('db-label').textContent = 'Demo data.';
-    $('db-label').style.color = 'var(--gold2)';
-    $('db-text').firstChild.textContent = 'Sample records — members.js not loaded.';
-  }
-  /* privacy-lock visibility banner (admin-controlled via LGSE_LOCKER_ENABLED) */
-  const lb = $('lockerBanner');
-  const enabled = (window.LGSE_LOCKER_ENABLED === true);
-  if (enabled) {
-    lb.className = 'databanner ok';
-    $('lb-label').textContent = 'Privacy-lock: ON';
-    $('lb-label').style.color = 'var(--green)';
-    $('lb-text').innerHTML = 'Members can create a privacy-lock from their own sheet. To turn it off, set the GitHub secret <code>LGSE_LOCKER_ENABLED=false</code> and re-run the &ldquo;Refresh LGSE member data&rdquo; workflow.';
-  } else {
-    lb.className = 'databanner warn';
-    $('lb-label').textContent = 'Privacy-lock: OFF';
-    $('lb-label').style.color = 'var(--gold2)';
-    $('lb-text').innerHTML = 'Members only see the name + ID gate. To let members create a privacy-lock, add the GitHub secret <code>LGSE_LOCKER_ENABLED=true</code> (Settings &rarr; Secrets &rarr; Actions) and re-run the &ldquo;Refresh LGSE member data&rdquo; workflow.'
-      + (window.LGSE_LOCKER_UPDATED_AT ? ' &nbsp;<span style="color:var(--faint)">last updated ' + window.LGSE_LOCKER_UPDATED_AT + '</span>' : '');
-  }
-  render();
-  qEl.focus();
-}
-
-function logout() {
-  try { sessionStorage.removeItem(SESSION_KEY); } catch (e) {}
-  loginForm.reset();
-  loginMsg.classList.remove('show');
-  searchView.classList.add('hidden');
-  sheetView.classList.add('hidden');
-  current = null;
-  authView.classList.remove('hidden');
-  sessionPill.classList.add('hidden');
-  if (ADMIN_CONFIGURED) loginPass.focus();
-  window.scrollTo({ top: 0, behavior: 'instant' in window ? 'instant' : 'auto' });
-}
-
-$('logoutBtn').addEventListener('click', logout);
-
-/* ---- resume admin session within the same tab ---- */
-(function resume() {
-  let ok = null;
-  try { ok = sessionStorage.getItem(SESSION_KEY); } catch (e) {}
-  if (ok === '1' && ADMIN_CONFIGURED) enterAdmin();
-})();
-</script>
+<script src="admin.js"></script>
 </body>
 </html>

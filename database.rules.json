@@ -5,18 +5,18 @@
       ".write": "auth != null && root.child('users').child(auth.uid).child('role').val() == 'admin'"
     },
     "users": {
-      ".read": "auth != null",
       ".write": "auth != null && root.child('users').child(auth.uid).child('role').val() == 'admin'",
       "$uid": {
         ".read": "auth != null && (auth.uid == $uid || root.child('users').child(auth.uid).child('role').val() == 'admin')"
-      }
+      },
+      ".read": "auth != null && root.child('users').child(auth.uid).child('role').val() == 'admin'"
     },
     "members": {
-      ".read": "auth != null && auth.uid == 'ZXOzZCtgTfdKxBth6aaQjA0avWq1'",
+      ".read": "auth != null && root.child('users').child(auth.uid).child('role').val() == 'admin'",
       ".write": "auth != null && root.child('users').child(auth.uid).child('role').val() == 'admin'",
       "$memberId": {
         ".read": true,
-        ".write": "auth != null && (newData.exists() || root.child('users').child(auth.uid).child('role').val() == 'admin')"
+        ".write": "auth != null && root.child('users').child(auth.uid).child('role').val() == 'admin'"
       }
     },
     "member_links": {
@@ -46,8 +46,19 @@
       ".write": "auth != null"
     },
     "archives": {
-      ".read": "auth != null",
+      ".read": "auth != null && root.child('users').child(auth.uid).child('role').val() == 'admin'",
       ".write": "auth != null && root.child('users').child(auth.uid).child('role').val() == 'admin'"
+    },
+    "sms_logs": {
+      ".read": "auth != null && root.child('users').child(auth.uid).child('role').val() == 'admin'",
+      ".write": false,
+      ".indexOn": [
+        "created_at"
+      ]
+    },
+    "sms_limits": {
+      ".read": false,
+      ".write": false
     }
   }
 }

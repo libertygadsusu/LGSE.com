@@ -1,0 +1,69 @@
+/* LGSE premium visual layer — shared member and admin portals */
+:root {
+  --premium-gold: #e6bd63;
+  --premium-gold-bright: #f8dc92;
+  --premium-shadow: 0 22px 70px rgba(0,0,0,.38);
+}
+body {
+  background:
+    radial-gradient(900px 560px at 92% -12%, rgba(207,160,69,.13), transparent 62%),
+    radial-gradient(760px 420px at -14% 12%, rgba(43,104,89,.12), transparent 60%),
+    linear-gradient(180deg, #0a1013 0%, #10171b 46%, #0d1216 100%);
+}
+.topbar {
+  background: rgba(8,14,17,.88);
+  border-bottom: 1px solid rgba(230,189,99,.2);
+  box-shadow: 0 8px 28px rgba(0,0,0,.2);
+}
+.brand img { border: 1px solid rgba(248,220,146,.35); }
+.brand .name { color: var(--premium-gold-bright); }
+.authcard, .searchshell, .sheet, .lock-panel, .modal {
+  border-color: rgba(230,189,99,.19);
+  box-shadow: var(--premium-shadow);
+}
+.authcard {
+  background: linear-gradient(150deg, rgba(35,43,43,.97), rgba(21,28,32,.98) 62%, rgba(20,25,30,.98));
+  border-radius: 24px;
+  overflow: hidden;
+}
+.authcard .ac-head {
+  background: linear-gradient(135deg, rgba(230,189,99,.13), rgba(27,42,40,.2));
+  border-bottom: 1px solid rgba(230,189,99,.15);
+}
+.authcard .ac-head h2 { letter-spacing: -.025em; }
+.authcard .ac-head h2 em { color: var(--premium-gold-bright); }
+.authcard .ac-body { padding: clamp(22px,4vw,32px); }
+.field label { color: #e4e8e6; letter-spacing: .03em; }
+.inputwrap {
+  border-color: rgba(203,214,211,.16);
+  background: rgba(7,13,16,.58);
+  border-radius: 13px;
+}
+.inputwrap:focus-within { border-color: rgba(248,220,146,.72); box-shadow: 0 0 0 4px rgba(230,189,99,.1); }
+.inputwrap input { min-height: 48px; }
+.btn {
+  background: linear-gradient(135deg, #f5d98f, #d5a542 68%, #b9822b);
+  box-shadow: 0 10px 24px rgba(198,145,49,.19);
+  border-radius: 13px;
+  transition: transform .18s ease, box-shadow .18s ease, filter .18s ease;
+}
+.btn:hover { transform: translateY(-1px); filter: brightness(1.04); box-shadow: 0 14px 30px rgba(198,145,49,.24); }
+.btn.sec { background: rgba(255,255,255,.045); box-shadow: none; border: 1px solid rgba(230,189,99,.22); }
+.authlinks { color: #aab7b5; }
+.authlinks a, footer a { color: var(--premium-gold-bright); }
+.hero { padding-top: clamp(34px,7vw,70px); }
+.hero .crest { box-shadow: 0 14px 54px rgba(214,166,76,.24); }
+.searchshell { background: linear-gradient(145deg, rgba(31,40,42,.98), rgba(19,27,31,.98)); }
+.hit { background: linear-gradient(145deg, rgba(34,44,45,.98), rgba(21,29,32,.98)); border-color: rgba(207,218,213,.11); }
+.hit:hover, .hit:focus-visible { border-color: rgba(248,220,146,.6); box-shadow: 0 14px 32px rgba(0,0,0,.22); }
+.stat { background: linear-gradient(150deg, rgba(37,47,47,.98), rgba(22,30,34,.98)); border-color: rgba(230,189,99,.13); }
+.sheet { background: linear-gradient(150deg, rgba(28,37,39,.98), rgba(17,25,29,.98)); border: 1px solid rgba(230,189,99,.15); border-radius: 22px; }
+.sheet-top .back { border-radius: 12px; }
+footer { border-top-color: rgba(230,189,99,.16); background: rgba(7,12,15,.38); }
+.modal { background: linear-gradient(155deg, #263031, #151d21); }
+@media (max-width: 600px) {
+  .wrap { padding-left: 16px; padding-right: 16px; }
+  .authcard { border-radius: 20px; }
+  .authcard .ac-body { padding: 20px; }
+  .hit { padding: 14px; }
+}

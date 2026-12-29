@@ -24,3 +24,6 @@ window.LGSE_FIREBASE_CONFIG = {
 };
 /* Flip to true after you enable Email/Password in Firebase Auth. */
 window.LGSE_FIREBASE_CONFIGURED = true;
+
+/* HTTPS function URL for secure SMS delivery. The API key stays server-side. */
+window.LGSE_SMS_FUNCTION_URL = "https://us-central1-lgse-d2798.cloudfunctions.net/sendLgseSms";
