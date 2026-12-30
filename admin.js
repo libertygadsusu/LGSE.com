@@ -531,18 +531,54 @@
       const ref = await getCanonicalMemberRef(currentMember);
       const beforeSnapshot = await ref.once('value');
       if (!beforeSnapshot.exists()) throw new Error('The member record could not be found in Firebase. Refresh and select the member again.');
+
+      // Firebase may call a transaction updater with null on its first local
+      // pass even when the record exists on the server but is not yet cached.
+      // We have just read and verified this exact member path above, so use
+      // that snapshot only as the first-attempt seed. Firebase will compare
+      // the server version; if it differs, it retries the callback with the
+      // latest server value. A later null is treated as a genuine conflict.
+      const memberIdForSave = String(currentMember.id || '').trim();
+      const preflightValue = beforeSnapshot.val();
+      if (!memberIdForSave || !preflightValue || typeof preflightValue !== 'object' || Array.isArray(preflightValue) || Object.keys(preflightValue).length === 0) {
+        throw new Error('Firebase could not provide a complete member record. Refresh the member list and open this member again.');
+      }
+      const preflightRecord = JSON.parse(JSON.stringify(preflightValue));
+      if (preflightRecord.id && String(preflightRecord.id) !== memberIdForSave) {
+        throw new Error('The Firebase record at this member ID belongs to a different member. No contribution was recorded.');
+      }
+      if (!preflightRecord.id) preflightRecord.id = memberIdForSave;
+
+      let transactionCalls = 0;
       let overflow = false;
       let abortReason = '';
       let actualPaid = weeks * weekly;
       const result = await ref.transaction(record => {
-        if (!record || typeof record !== 'object') { abortReason = 'Firebase returned an empty member record during the save.'; return; }
-        const marks = marksArray(record.marks);
+        transactionCalls += 1;
+        let workingRecord = record;
+        const emptyTransactionValue = !workingRecord || typeof workingRecord !== 'object' || Array.isArray(workingRecord) || Object.keys(workingRecord).length === 0;
+        if (emptyTransactionValue) {
+          if (transactionCalls !== 1) {
+            abortReason = 'The member record changed while Firebase was saving. No contribution was recorded; refresh the member and try again.';
+            return;
+          }
+          workingRecord = JSON.parse(JSON.stringify(preflightRecord));
+          console.info('[LGSE] Transaction local cache was empty; using the verified member snapshot for the initial attempt.', { memberId: memberIdForSave });
+        }
+
+        const storedId = String(workingRecord.id || memberIdForSave);
+        if (storedId !== memberIdForSave) {
+          abortReason = 'The selected member ID no longer matches the Firebase record. No contribution was recorded; refresh the record.';
+          return;
+        }
+        workingRecord.id = memberIdForSave;
+        const marks = marksArray(workingRecord.marks);
         const markedBefore = marks.reduce((sum,mark) => sum + Math.max(1,int(mark.count,1)),0);
         if (markedBefore + weeks > BOX_COUNT) { overflow = true; abortReason = 'This payment would exceed the 51 contribution boxes for the current sheet.'; return; }
-        const recordWeekly = Math.max(5, int(record.weekly_amount, weekly));
+        const recordWeekly = Math.max(5, int(workingRecord.weekly_amount, weekly));
         actualPaid = weeks * recordWeekly;
         const symbol = getNextContributionSymbol(marks, markTimestamp);
-        const late = currentCycleWeek(record.cycle || currentMember.cycle) - markedBefore >= 6;
+        const late = currentCycleWeek(workingRecord.cycle || currentMember.cycle) - markedBefore >= 6;
         marks.push({
           timestamp: markTimestamp,
           count: weeks,
@@ -552,13 +588,13 @@
           symbol,
           actor_name: currentAdmin.name
         });
-        record.marks = marks;
-        record.total_contribution = marks.reduce((sum, mark) => sum + (Number(mark.paid) || 0), 0);
-        record.next_symbol = symbol;
-        record.last_updated = now;
-        record.updated_by = currentAdmin.name;
-        record.version = Math.max(0, int(record.version, 0)) + 1;
-        return record;
+        workingRecord.marks = marks;
+        workingRecord.total_contribution = marks.reduce((sum, mark) => sum + (Number(mark.paid) || 0), 0);
+        workingRecord.next_symbol = symbol;
+        workingRecord.last_updated = now;
+        workingRecord.updated_by = currentAdmin.name;
+        workingRecord.version = Math.max(0, int(workingRecord.version, 0)) + 1;
+        return workingRecord;
       }, undefined, false);
       if (!result.committed) throw new Error(overflow ? abortReason : (abortReason || 'Firebase did not commit the contribution. Check your connection and administrator write permission, then refresh the record and try again.'));
 
