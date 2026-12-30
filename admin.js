@@ -8,6 +8,10 @@
   let members = [], memberByKey = new Map(), admins = [];
   let nextMemberSequence = 0;
   let secondaryApp = null;
+  let smsPreviewResolver = null;
+  const BOX_COUNT = 51;
+  const WEEK_SECONDS = 604800;
+  const REGISTRATION_FEE = 10;
   const MONTHS = ['january','february','march','april','may','june','july','august','september','october','november','december'];
   const monthLabel = (value) => value.charAt(0).toUpperCase() + value.slice(1);
   const SMS_FUNCTION_URL = window.LGSE_SMS_FUNCTION_URL || '';
@@ -151,7 +155,7 @@
     $('metricMembers').textContent = members.length.toLocaleString();
     $('metricSavings').textContent = money(members.reduce((sum,m) => sum + totalSaved(m), 0));
     $('metricBoxes').textContent = members.reduce((sum,m) => sum + totalBoxes(m), 0).toLocaleString();
-    $('smsStatusLabel').textContent = SMS_FUNCTION_URL ? 'Deployment required' : 'Setup required';
+    $('smsStatusLabel').textContent = SMS_FUNCTION_URL ? 'Connected' : 'Setup required';
   }
   function renderRecentMembers() {
     const container = $('recentMembers'); container.innerHTML = '';
@@ -185,7 +189,13 @@
     currentMember = member;
     $('detailTitle').textContent = member.name;
     lgseRenderSheet(member);
-    $('markWeeks').value = '1'; $('markAmount').value = String(member.weekly_amount); $('markLate').checked = false;
+    const remaining = Math.max(0, BOX_COUNT - totalBoxes(member));
+    $('markWeeks').value = remaining > 0 ? '1' : '0';
+    $('markWeeks').max = String(remaining);
+    $('markWeeks').disabled = remaining <= 0;
+    $('saveMarkBtn').disabled = remaining <= 0;
+    $('markDate').value = '';
+    $('markSmsAction').value = 'none';
     updateMarkSummary();
     clearFeedback('markFormMsg');
     showPage('detail');
@@ -200,67 +210,343 @@
     const fromSequence = nextMemberSequence > 0 ? nextMemberSequence - 1 : 0;
     $('newMemberId').value = String(Math.max(highest + 1, fromSequence));
   }
+  function todayLocalDate() {
+    const now = new Date();
+    return [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');
+  }
+  function isValidDateString(value) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(value || ''))) return false;
+    const date = new Date(value + 'T12:00:00');
+    return Number.isFinite(date.getTime()) &&
+      date.getFullYear() === Number(value.slice(0, 4)) &&
+      date.getMonth() + 1 === Number(value.slice(5, 7)) &&
+      date.getDate() === Number(value.slice(8, 10));
+  }
+  function dateStringToUnixMidday(value) {
+    if (!isValidDateString(value)) return 0;
+    return Math.floor(new Date(value + 'T12:00:00').getTime() / 1000);
+  }
+  function currentCycleWeek(cycle) {
+    if (typeof lgseCurrentWeekFor === 'function') return lgseCurrentWeekFor({ cycle: String(cycle || 'december').toLowerCase() });
+    return 1;
+  }
+  function getNextContributionSymbol(marks, timestamp) {
+    if (!Array.isArray(marks) || marks.length === 0) return '#';
+    const last = marks[marks.length - 1] || {};
+    const lastTimestamp = int(last.timestamp, timestamp);
+    let lastSymbol = String(last.symbol || '#');
+    if (lastSymbol !== '#' && lastSymbol !== '✓') lastSymbol = '#';
+    if (Math.floor(timestamp / WEEK_SECONDS) === Math.floor(lastTimestamp / WEEK_SECONDS)) return lastSymbol;
+    return lastSymbol === '#' ? '✓' : '#';
+  }
+  function isLateBeforeContribution(cycle, existingMarks) {
+    const markedBefore = (existingMarks || []).reduce((sum, mark) => sum + Math.max(1, int(mark.count, 1)), 0);
+    return currentCycleWeek(cycle) - markedBefore >= 6;
+  }
+  function resetRegistrationForm() {
+    $('memberForm').reset();
+    $('newWeeklyAmount').value = '5';
+    $('newRegistrationFee').value = String(REGISTRATION_FEE);
+    $('newRegistrationDate').value = todayLocalDate();
+    $('newFirstContribution').value = '0';
+    $('newCycle').value = 'december';
+    $('newRegistrationSmsAction').value = 'none';
+    $('newMemberPhone').disabled = false;
+    $('skipMemberPhoneBtn').dataset.skipped = 'false';
+    $('skipMemberPhoneBtn').textContent = 'Skip phone number';
+    $('skipMemberPhoneBtn').setAttribute('aria-pressed', 'false');
+    updateFirstContributionHint();
+  }
+  function updateFirstContributionHint() {
+    const weekly = Math.max(5, int($('newWeeklyAmount').value, 5));
+    const amount = Math.max(0, int($('newFirstContribution').value, 0));
+    const valid = amount === 0 || amount % weekly === 0;
+    const boxes = valid ? amount / weekly : 0;
+    const hint = $('firstContributionHint');
+    hint.textContent = valid
+      ? (amount === 0 ? 'No first mark will be added. Enter an exact multiple of GH₵' + weekly + ' to mark the first contribution.' : amount.toLocaleString('en-GH') + ' will mark ' + boxes + ' box(es) on the registration date.')
+      : 'Invalid amount. Enter GH₵0 or a multiple of GH₵' + weekly + '.';
+    hint.classList.toggle('field-error-text', !valid);
+  }
+  $('newRegistrationDate').value = todayLocalDate();
+  $('skipMemberPhoneBtn').addEventListener('click', () => {
+    const phone = $('newMemberPhone');
+    const skipping = $('skipMemberPhoneBtn').dataset.skipped !== 'true';
+    if (skipping) phone.value = '';
+    phone.disabled = skipping;
+    $('skipMemberPhoneBtn').dataset.skipped = skipping ? 'true' : 'false';
+    $('skipMemberPhoneBtn').textContent = skipping ? 'Add phone number' : 'Skip phone number';
+    $('skipMemberPhoneBtn').setAttribute('aria-pressed', skipping ? 'true' : 'false');
+  });
+  $('newWeeklyAmount').addEventListener('input', updateFirstContributionHint);
+  $('newFirstContribution').addEventListener('input', updateFirstContributionHint);
+
   $('memberForm').addEventListener('submit', async event => {
     event.preventDefault(); clearFeedback('memberFormMsg'); $('createMemberBtn').disabled = true;
     try {
-      const name = $('newMemberName').value.trim(); const phone = $('newMemberPhone').value.trim(); const weekly = int($('newWeeklyAmount').value);
-      if (name.length < 2 || !phone || weekly < 1) throw new Error('Enter a valid name, phone number and weekly contribution.');
-      if (!normalizePhone(phone)) throw new Error('Enter a valid Ghana phone number, for example 024 000 0000.');
+      const name = $('newMemberName').value.trim();
+      const phoneSkipped = $('skipMemberPhoneBtn').dataset.skipped === 'true';
+      const phoneRaw = $('newMemberPhone').value.trim();
+      const whatsappRaw = $('newMemberWhatsapp').value.trim();
+      const phone = phoneSkipped ? '' : normalizePhone(phoneRaw);
+      const whatsapp = whatsappRaw ? normalizePhone(whatsappRaw) : '';
+      const weekly = int($('newWeeklyAmount').value);
+      const registrationDate = $('newRegistrationDate').value;
+      const firstContribution = Math.max(0, int($('newFirstContribution').value, 0));
+      const smsAction = $('newRegistrationSmsAction').value;
+
+      if (name.length < 2) throw new Error('Enter the member’s full name.');
+      if (!registrationDate || !isValidDateString(registrationDate)) throw new Error('Enter a valid registration date.');
+      if (registrationDate > todayLocalDate()) throw new Error('Registration date cannot be later than today.');
+      if (!phoneSkipped && !phone) throw new Error('Enter a valid Ghana phone number or use Skip phone number.');
+      if (whatsappRaw && !whatsapp) throw new Error('Enter a valid Ghana WhatsApp number or leave it empty.');
+      if (weekly < 5) throw new Error('The weekly contribution must be at least GH₵5, as in the LGSE app.');
+      if (firstContribution > 0 && firstContribution % weekly !== 0) throw new Error('First contribution must be GH₵0 or an exact multiple of the agreed weekly contribution (GH₵' + weekly + ').');
+      if (firstContribution / weekly > BOX_COUNT) throw new Error('The first contribution cannot mark more than 51 boxes.');
+
       const highest = members.reduce((max,member) => Math.max(max, int(member.id,0)),0);
       const sequenceRef = db.ref('settings/next_member_id');
       const sequenceResult = await sequenceRef.transaction(current => Math.max(int(current, highest + 1), highest + 1) + 1);
       if (!sequenceResult.committed) throw new Error('Could not allocate a new member ID. Refresh and try again.');
       const nextId = Number(sequenceResult.snapshot.val()) - 1;
       nextMemberSequence = Number(sequenceResult.snapshot.val());
+
+      const now = Math.floor(Date.now() / 1000);
+      const registrationTimestamp = dateStringToUnixMidday(registrationDate);
+      const firstMarks = [];
+      if (firstContribution > 0) {
+        const firstCount = firstContribution / weekly;
+        firstMarks.push({
+          timestamp: registrationTimestamp,
+          count: firstCount,
+          weekly_amount: weekly,
+          paid: firstContribution,
+          late: isLateBeforeContribution($('newCycle').value, []),
+          symbol: '#',
+          actor_name: currentAdmin.name
+        });
+      }
+      const registrationDetails = {
+        registration_date: registrationDate,
+        registration_number: String(nextId),
+        registration_fee_amount: REGISTRATION_FEE,
+        registration_fee_received: $('newRegistrationFeeReceived').checked,
+        first_contribution_received: firstContribution,
+        whatsapp_number: whatsapp,
+        registration_status: 'approved'
+      };
       const newRef = db.ref('members').push();
-      const record = { id:String(nextId), name, phone, cycle:$('newCycle').value, weekly_amount:weekly, marks:[] };
+      const record = {
+        id: String(nextId),
+        name,
+        phone,
+        cycle: $('newCycle').value,
+        weekly_amount: weekly,
+        total_contribution: firstContribution,
+        marks: firstMarks,
+        next_symbol: firstMarks.length ? firstMarks[0].symbol : '#',
+        registration_details: registrationDetails,
+        registration_official: {
+          staff_name: currentAdmin.name,
+          registration_approved_by: currentAdmin.name,
+          approval_date: registrationDate,
+          approved: true
+        },
+        version: 1,
+        last_updated: now,
+        updated_by: currentAdmin.name
+      };
       await newRef.set(record);
-      $('memberForm').reset(); $('newWeeklyAmount').value = '5'; $('newCycle').value = 'december';
       await fetchMemberRecords();
-      setFeedback('memberFormMsg', 'Member ' + name + ' was registered successfully. Assigned member ID: ' + nextId + '.');
+      resetRegistrationForm();
+
+      let completion = 'Member ' + name + ' was registered successfully. Assigned member ID: ' + nextId + '.';
+      let feedbackKind = 'ok';
+      if (smsAction === 'none') {
+        completion += ' No SMS was sent (Do not send SMS selected).';
+      } else if (!phone) {
+        completion += ' SMS was skipped because no phone number was provided.';
+      } else {
+        const welcomeMessage = 'Dear ' + name + ', welcome to Liberty Gad Susu Enterprise. Your member ID is ' + nextId + '. Your agreed weekly contribution is GHS ' + weekly + '. Registration date: ' + registrationDate + '. Thank you.';
+        try {
+          const outcome = await runSmsAction(smsAction, phone, welcomeMessage, 'Member registration');
+          if (outcome === 'cancelled') completion += ' SMS preview was cancelled; no SMS was sent.';
+          else completion += outcome === 'sent' ? ' The registration SMS request was accepted.' : ' SMS was not sent.';
+        } catch (smsError) {
+          completion += ' The member was saved, but the SMS request failed: ' + smsError.message;
+          feedbackKind = 'warn';
+        }
+      }
+      setFeedback('memberFormMsg', completion, feedbackKind);
       $('memberFormMsg').scrollIntoView({behavior:'smooth',block:'nearest'});
-    } catch (error) { setFeedback('memberFormMsg', error.message || 'Could not register member.', 'error'); }
-    finally { $('createMemberBtn').disabled = false; updateMemberIdPreview(); }
+    } catch (error) {
+      setFeedback('memberFormMsg', error.message || 'Could not register member.', 'error');
+    } finally {
+      $('createMemberBtn').disabled = false;
+      updateMemberIdPreview();
+    }
   });
 
   function updateMarkSummary() {
     if (!currentMember) return;
-    const weeks = Math.max(0,int($('markWeeks').value)); const amount = Math.max(0,int($('markAmount').value));
-    const remaining = Math.max(0,51-totalBoxes(currentMember));
-    $('markSummary').textContent = 'Weekly contribution: ' + money(currentMember.weekly_amount) + ' · ' + weeks + ' box(es) · amount received: ' + money(amount) + ' · ' + remaining + ' boxes currently remaining.';
+    const weekly = Math.max(5, int(currentMember.weekly_amount, 5));
+    const weeks = Math.max(0, int($('markWeeks').value));
+    const remaining = Math.max(0, BOX_COUNT - totalBoxes(currentMember));
+    const safeWeeks = Math.min(weeks, remaining);
+    const amount = safeWeeks * weekly;
+    const late = isLateBeforeContribution(currentMember.cycle, currentMember.marks || []);
+    $('markAmount').textContent = money(amount);
+    $('markSummary').textContent = 'Weekly contribution: ' + money(weekly) + ' · ' + safeWeeks + ' box(es) · amount to receive: ' + money(amount) + ' · ' + remaining + ' boxes currently remaining. ' + (late ? 'This payment will be marked LATE by the app rule (6+ weeks behind).' : 'This payment will not be marked late by the app rule.');
   }
-  $('markWeeks').addEventListener('input', () => { if (currentMember) $('markAmount').value = String(Math.max(0,int($('markWeeks').value)) * currentMember.weekly_amount); updateMarkSummary(); });
-  $('markAmount').addEventListener('input', updateMarkSummary);
+  $('markWeeks').addEventListener('input', updateMarkSummary);
+  $('markDate').addEventListener('change', updateMarkSummary);
   $('markForm').addEventListener('submit', async event => {
     event.preventDefault(); clearFeedback('markFormMsg'); $('saveMarkBtn').disabled = true;
+    const smsAction = $('markSmsAction').value;
     try {
       if (!currentMember) throw new Error('Select a member first.');
-      const weeks = int($('markWeeks').value), amount = int($('markAmount').value);
-      if (weeks < 1 || amount < 1) throw new Error('Enter a valid number of weeks and payment amount.');
+      const weeks = int($('markWeeks').value);
+      const weekly = Math.max(5, int(currentMember.weekly_amount, 5));
+      const remaining = Math.max(0, BOX_COUNT - totalBoxes(currentMember));
+      if (remaining <= 0) throw new Error('All 51 contribution boxes are already marked for this member.');
+      if (weeks < 1 || weeks > remaining) throw new Error('Choose between 1 and ' + remaining + ' remaining week(s).');
+      const dateText = $('markDate').value;
+      if (dateText && (!isValidDateString(dateText) || dateText > todayLocalDate())) throw new Error('Enter a valid payment date that is not later than today, or leave it empty for today.');
+      const markTimestamp = dateText ? dateStringToUnixMidday(dateText) : Math.floor(Date.now() / 1000);
+      const now = Math.floor(Date.now() / 1000);
       const ref = db.ref('members/' + currentMember.firebaseKey);
       let overflow = false;
-      const now = Math.floor(Date.now()/1000);
-      const late = $('markLate').checked;
-      const actorName = currentAdmin.name;
+      let actualPaid = weeks * weekly;
       const result = await ref.transaction(record => {
         if (!record || typeof record !== 'object') return;
         const marks = marksArray(record.marks);
-        const marked = marks.reduce((sum,mark) => sum + Math.max(1,int(mark.count,1)),0);
-        if (marked + weeks > 51) { overflow = true; return; }
-        const symbol = marked % 2 === 0 ? '#' : '✓';
-        marks.push({ timestamp:now, count:weeks, paid:amount, late, symbol, actor_name:actorName });
+        const markedBefore = marks.reduce((sum,mark) => sum + Math.max(1,int(mark.count,1)),0);
+        if (markedBefore + weeks > BOX_COUNT) { overflow = true; return; }
+        const recordWeekly = Math.max(5, int(record.weekly_amount, weekly));
+        actualPaid = weeks * recordWeekly;
+        const symbol = getNextContributionSymbol(marks, markTimestamp);
+        const late = currentCycleWeek(record.cycle || currentMember.cycle) - markedBefore >= 6;
+        marks.push({
+          timestamp: markTimestamp,
+          count: weeks,
+          weekly_amount: recordWeekly,
+          paid: actualPaid,
+          late,
+          symbol,
+          actor_name: currentAdmin.name
+        });
         record.marks = marks;
+        record.total_contribution = marks.reduce((sum, mark) => sum + (Number(mark.paid) || 0), 0);
+        record.next_symbol = symbol;
+        record.last_updated = now;
+        record.updated_by = currentAdmin.name;
+        record.version = Math.max(0, int(record.version, 0)) + 1;
         return record;
       }, undefined, false);
       if (!result.committed) throw new Error(overflow ? 'This payment would exceed the 51 contribution boxes for the current sheet.' : 'The contribution could not be saved. Refresh the record and try again.');
+
+      const memberKey = currentMember.firebaseKey;
       await fetchMemberRecords();
-      currentMember = memberByKey.get(currentMember.firebaseKey);
-      lgseRenderSheet(currentMember); updateMarkSummary();
-      $('markWeeks').value='1'; $('markAmount').value=String(currentMember.weekly_amount); updateMarkSummary();
-      setFeedback('markFormMsg', 'Contribution saved for ' + currentMember.name + '. The member record is updated in Firebase.');
-    } catch (error) { setFeedback('markFormMsg', error.message || 'Could not save contribution.', 'error'); }
-    finally { $('saveMarkBtn').disabled = false; }
+      currentMember = memberByKey.get(memberKey);
+      if (!currentMember) throw new Error('The payment was saved, but the member could not be reloaded. Refresh the page.');
+      lgseRenderSheet(currentMember);
+      $('markWeeks').value = totalBoxes(currentMember) < BOX_COUNT ? '1' : '0';
+      $('markWeeks').max = String(Math.max(0, BOX_COUNT - totalBoxes(currentMember)));
+      $('markWeeks').disabled = totalBoxes(currentMember) >= BOX_COUNT;
+      $('saveMarkBtn').disabled = totalBoxes(currentMember) >= BOX_COUNT;
+      $('markDate').value = '';
+      $('markSmsAction').value = 'none';
+      updateMarkSummary();
+
+      let completion = 'Contribution saved for ' + currentMember.name + '. ' + weeks + ' box(es) marked for ' + money(actualPaid) + '.';
+      let feedbackKind = 'ok';
+      const phone = normalizePhone(currentMember.phone);
+      if (smsAction === 'none') {
+        completion += ' No SMS was sent (Do not send SMS selected).';
+      } else if (!phone) {
+        completion += ' SMS was skipped because this member has no valid Ghana phone number.';
+      } else {
+        const message = buildContributionSms(currentMember, weeks, actualPaid);
+        try {
+          const outcome = await runSmsAction(smsAction, phone, message, 'Contribution payment confirmation');
+          if (outcome === 'cancelled') completion += ' SMS preview was cancelled; no SMS was sent. The contribution remains recorded.';
+          else completion += outcome === 'sent' ? ' The contribution SMS request was accepted.' : ' SMS was not sent.';
+        } catch (smsError) {
+          completion += ' The contribution was saved, but the SMS request failed: ' + smsError.message;
+          feedbackKind = 'warn';
+        }
+      }
+      setFeedback('markFormMsg', completion, feedbackKind);
+    } catch (error) {
+      setFeedback('markFormMsg', error.message || 'Could not save contribution.', 'error');
+    } finally {
+      $('saveMarkBtn').disabled = currentMember ? totalBoxes(currentMember) >= BOX_COUNT : false;
+    }
   });
+
+  function buildContributionSms(member, count, amount) {
+    const totalBoxesAfter = totalBoxes(member);
+    const totalSavingsAfter = totalSaved(member);
+    const expectedTotal = Math.max(5, int(member.weekly_amount, 5)) * BOX_COUNT;
+    const currentWeek = currentCycleWeek(member.cycle);
+    const weeksBehind = Math.max(0, currentWeek - totalBoxesAfter);
+    return 'Hi ' + member.name + ', GHS ' + Number(amount || count * member.weekly_amount).toLocaleString('en-GH') + ' received. Savings: GHS ' + totalSavingsAfter.toLocaleString('en-GH') + '/' + expectedTotal.toLocaleString('en-GH') + '. Wk ' + totalBoxesAfter + '/' + currentWeek + ', ' + weeksBehind + ' behind. Thanks!';
+  }
+  function finishSmsPreview(send) {
+    if (!smsPreviewResolver) return;
+    const resolve = smsPreviewResolver;
+    smsPreviewResolver = null;
+    const message = $('smsPreviewBody').value.trim();
+    if ($('smsPreviewDialog').open) $('smsPreviewDialog').close();
+    resolve(send && message ? { send: true, message } : null);
+  }
+  function openSmsPreview(phone, message, title) {
+    const dialog = $('smsPreviewDialog');
+    if (!dialog || typeof dialog.showModal !== 'function') {
+      const send = window.confirm((title || 'SMS preview') + '\nTo: ' + phone + '\n\n' + message + '\n\nSend this message?');
+      return Promise.resolve(send ? { send: true, message } : null);
+    }
+    $('smsPreviewTitle').textContent = title || 'Preview SMS';
+    $('smsPreviewRecipient').textContent = phone;
+    $('smsPreviewBody').value = message;
+    return new Promise(resolve => {
+      smsPreviewResolver = resolve;
+      dialog.showModal();
+      $('smsPreviewBody').focus();
+    });
+  }
+  $('cancelSmsPreview').addEventListener('click', () => finishSmsPreview(false));
+  $('confirmSmsPreview').addEventListener('click', () => finishSmsPreview(true));
+  $('smsPreviewDialog').addEventListener('cancel', event => {
+    event.preventDefault();
+    finishSmsPreview(false);
+  });
+  async function sendSmsRequest(recipients, message) {
+    if (!SMS_FUNCTION_URL) throw new Error('The secure SMS Worker URL is not configured in firebase-config.js.');
+    if (!auth || !auth.currentUser) throw new Error('Your administrator session has expired. Sign in again.');
+    const token = await auth.currentUser.getIdToken(true);
+    const response = await fetch(SMS_FUNCTION_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+      body: JSON.stringify({ recipients, message })
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || !data.success) throw new Error(data.message || 'SMS request failed. HTTP ' + response.status + '.');
+    return data;
+  }
+  async function runSmsAction(action, phone, message, title) {
+    if (action === 'none') return 'skipped';
+    const normalized = normalizePhone(phone);
+    if (!normalized) return 'skipped';
+    let finalMessage = message;
+    if (action === 'preview') {
+      const choice = await openSmsPreview(normalized, message, title);
+      if (!choice) return 'cancelled';
+      finalMessage = choice.message;
+    }
+    const response = await sendSmsRequest([normalized], finalMessage);
+    return response.success ? 'sent' : 'failed';
+  }
 
   function fillMemberSelects() {
     const select = $('smsSingleMember'); const oldValue = select.value; select.innerHTML = '';
@@ -297,7 +583,6 @@
   $('smsForm').addEventListener('submit', async event => {
     event.preventDefault(); clearFeedback('smsFormMsg'); $('sendSmsBtn').disabled = true;
     try {
-      if (!SMS_FUNCTION_URL) throw new Error('The secure SMS function URL is not configured in firebase-config.js. Deploy the Firebase function first.');
       const recipients = getSmsRecipients(); const message = $('smsMessage').value.trim();
       if (!recipients.length) throw new Error('There are no eligible members with a valid Ghana phone number in this recipient group.');
       if (recipients.length > 100) throw new Error('This message has more than 100 unique recipients. Send to one cycle at a time.');
@@ -305,10 +590,7 @@
       if (!$('smsConfirm').checked) throw new Error('Confirm that you have checked the recipients and message.');
       const confirmed = window.confirm('Send this SMS to ' + recipients.length + ' recipient(s)? Arkesel charges may apply.');
       if (!confirmed) return;
-      const token = await auth.currentUser.getIdToken(true);
-      const response = await fetch(SMS_FUNCTION_URL, { method:'POST', headers:{'Content-Type':'application/json','Authorization':'Bearer ' + token}, body:JSON.stringify({recipients,message}), });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok || !data.success) throw new Error(data.message || 'SMS sending failed. HTTP ' + response.status + '.');
+      const data = await sendSmsRequest(recipients, message);
       setFeedback('smsFormMsg', 'SMS request accepted by Arkesel for ' + (data.recipientCount || recipients.length) + ' recipient(s).' + (data.sandbox ? ' Sandbox test mode is ON; no live handset delivery is expected.' : ' Check the Arkesel delivery report for final delivery status.'));
       $('smsConfirm').checked = false; await loadSmsHistory();
     } catch (error) { setFeedback('smsFormMsg', error.message || 'Could not send SMS.', 'error'); }

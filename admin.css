@@ -216,3 +216,33 @@
   .mark-form { grid-template-columns:1fr; }
   .mark-form .admin-primary,.mark-summary,.checkbox-field { grid-column:auto; }
 }
+
+
+/* Registration and app-matched contribution controls */
+.field-inline { display:flex; align-items:center; gap:9px; flex-wrap:wrap; }
+.compact-action { min-height:36px; padding:7px 11px; font-size:.76rem; }
+.optional-label { display:inline-flex; margin-left:5px; color:#d9bd78; font-size:.68rem; font-weight:600; }
+.form-checkbox { align-self:end; min-height:67px; justify-content:center; }
+.field-error-text { color:#ffaaa3 !important; }
+.calculated-amount { min-height:46px; display:flex; align-items:center; padding:10px 13px; border:1px solid rgba(230,189,99,.22); border-radius:11px; background:rgba(230,189,99,.07); color:#f3d58f; font-size:1.1rem; font-weight:800; font-variant-numeric:tabular-nums; }
+.mark-form { grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; }
+.mark-form .mark-summary { grid-column:1/-1; }
+.mark-form .mark-rule-note { border:1px solid rgba(230,189,99,.12); background:rgba(230,189,99,.035); }
+.mark-form .admin-primary { grid-column:1/-1; }
+.sms-preview-dialog { width:min(560px,calc(100% - 28px)); max-width:560px; padding:0; border:1px solid rgba(230,189,99,.3); border-radius:20px; color:#edf1e9; background:#172124; box-shadow:0 24px 90px rgba(0,0,0,.58); }
+.sms-preview-dialog::backdrop { background:rgba(3,8,10,.76); backdrop-filter:blur(4px); }
+.sms-preview-content { padding:24px; }
+.sms-preview-content h2 { margin:7px 0 8px; color:#f4dfae; font-family:var(--serif); font-size:1.55rem; }
+.sms-preview-recipient { margin:0 0 15px; color:#aab7af; font-size:.84rem; }
+.sms-preview-recipient strong { color:#f0d48f; }
+.sms-preview-content label { display:block; margin-bottom:7px; color:#d9e2db; font-size:.8rem; font-weight:700; }
+.sms-preview-content textarea { width:100%; min-height:145px; resize:vertical; padding:13px; border:1px solid rgba(220,205,169,.18); border-radius:12px; background:#10191c; color:#edf1e9; line-height:1.6; }
+.sms-preview-actions { display:flex; justify-content:flex-end; gap:10px; flex-wrap:wrap; margin-top:17px; }
+.sms-preview-actions button { min-width:135px; }
+@media(max-width:680px) {
+  .mark-form { grid-template-columns:1fr; }
+  .mark-form .mark-summary,.mark-form .admin-primary { grid-column:1; }
+  .sms-preview-content { padding:18px; }
+  .sms-preview-actions { flex-direction:column-reverse; }
+  .sms-preview-actions button { width:100%; }
+}

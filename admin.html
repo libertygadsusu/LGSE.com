@@ -89,7 +89,7 @@
         </article>
         <article class="panel-card recent-panel"><div class="panel-heading"><div><div class="eyebrow">RECENT MEMBERS</div><h3>Latest registrations</h3></div><button class="text-action" data-go="members" type="button">View all →</button></div><div id="recentMembers" class="recent-list"></div></article>
       </div>
-      <article class="panel-card"><div class="panel-heading"><div><div class="eyebrow">SYSTEM STATUS</div><h3>Connected services</h3></div></div><div class="service-grid"><div class="service-row"><span class="service-indicator"></span><span><b>Firebase Authentication</b><small>Admin identity and access control</small></span><strong>Connected</strong></div><div class="service-row"><span class="service-indicator"></span><span><b>Realtime Database</b><small>Members and contribution records</small></span><strong>Connected</strong></div><div class="service-row"><span class="service-indicator pending"></span><span><b>Arkesel SMS gateway</b><small>Available after the secure SMS function is deployed</small></span><strong id="smsStatusLabel">Setup required</strong></div></div></article>
+      <article class="panel-card"><div class="panel-heading"><div><div class="eyebrow">SYSTEM STATUS</div><h3>Connected services</h3></div></div><div class="service-grid"><div class="service-row"><span class="service-indicator"></span><span><b>Firebase Authentication</b><small>Admin identity and access control</small></span><strong>Connected</strong></div><div class="service-row"><span class="service-indicator"></span><span><b>Realtime Database</b><small>Members and contribution records</small></span><strong>Connected</strong></div><div class="service-row"><span class="service-indicator pending"></span><span><b>Arkesel SMS gateway</b><small>Secure Cloudflare Worker connection for approved SMS requests</small></span><strong id="smsStatusLabel">Setup required</strong></div></div></article>
     </section>
 
     <section class="admin-page hidden" id="page-members">
@@ -104,12 +104,18 @@
       <div class="form-layout"><article class="panel-card form-panel"><form id="memberForm" class="admin-form two-col-form">
         <div class="form-field"><label for="newMemberId">Member ID</label><input id="newMemberId" readonly value="Assigned automatically"></div>
         <div class="form-field"><label for="newCycle">Savings cycle</label><select id="newCycle"><option value="december">December</option></select></div>
+        <div class="form-field"><label for="newRegistrationDate">Registration date</label><input id="newRegistrationDate" type="date" required></div>
+        <div class="form-field"><label for="newWeeklyAmount">Weekly contribution (GH₵)</label><input id="newWeeklyAmount" type="number" min="5" step="1" value="5" required></div>
         <div class="form-field span-two"><label for="newMemberName">Full name</label><input id="newMemberName" type="text" placeholder="Enter member's full name" required maxlength="90"></div>
-        <div class="form-field"><label for="newMemberPhone">Phone number</label><input id="newMemberPhone" type="tel" placeholder="024 000 0000" required inputmode="tel"></div>
-        <div class="form-field"><label for="newWeeklyAmount">Weekly contribution (GH₵)</label><input id="newWeeklyAmount" type="number" min="1" step="1" value="5" required></div>
+        <div class="form-field"><label for="newMemberPhone">Phone number</label><input id="newMemberPhone" type="tel" placeholder="024 000 0000" inputmode="tel" aria-describedby="phoneHelp"><div class="field-inline"><button class="admin-quiet compact-action" id="skipMemberPhoneBtn" type="button" aria-pressed="false">Skip phone number</button><small id="phoneHelp" class="muted-note">A phone number is needed for SMS. You can skip it.</small></div></div>
+        <div class="form-field"><label for="newMemberWhatsapp">WhatsApp number <span class="optional-label">Optional</span></label><input id="newMemberWhatsapp" type="tel" placeholder="024 000 0000" inputmode="tel"></div>
+        <div class="form-field"><label for="newRegistrationFee">Registration fee (GH₵)</label><input id="newRegistrationFee" type="number" value="10" readonly><small class="muted-note">The current LGSE registration fee is GH₵10.00.</small></div>
+        <div class="form-field checkbox-field form-checkbox"><label><input id="newRegistrationFeeReceived" type="checkbox"> Registration fee received</label></div>
+        <div class="form-field"><label for="newFirstContribution">First contribution received (GH₵)</label><input id="newFirstContribution" type="number" min="0" step="1" value="0"><small id="firstContributionHint" class="muted-note">Enter GH₵0 or an exact multiple of the weekly contribution. Any amount entered is marked automatically on the 51-week sheet.</small></div>
+        <div class="form-field"><label for="newRegistrationSmsAction">SMS action after registration</label><select id="newRegistrationSmsAction"><option value="none">Do not send SMS</option><option value="auto">Send SMS automatically</option><option value="preview">Preview SMS before sending</option></select><small class="muted-note">Default is Do not send. SMS is only attempted after the member is saved.</small></div>
         <div class="form-actions span-two"><button class="admin-primary" type="submit" id="createMemberBtn">Save member record</button><span class="muted-note">A new member ID is assigned automatically.</span></div>
         <div id="memberFormMsg" class="form-feedback span-two hidden" role="status"></div>
-      </form></article><aside class="side-note"><span class="side-note-icon">✦</span><h3>Good records build trust.</h3><p>Double-check the member's name and phone number before saving. The member ID is generated for you and should be written in the member's passbook.</p></aside></div>
+      </form></article><aside class="side-note"><span class="side-note-icon">✦</span><h3>Good records build trust.</h3><p>Enter the registration date and agreed weekly amount carefully. If a first contribution is received during registration, it will be recorded as the first mark on the member's 51-week contribution sheet.</p></aside></div>
     </section>
 
     <section class="admin-page hidden" id="page-detail">
@@ -117,10 +123,12 @@
       <div class="detail-actions"><button class="admin-primary" id="detailSmsBtn" type="button">✉ Send SMS to this member</button></div>
       <article class="panel-card mark-panel"><div class="panel-heading"><div><div class="eyebrow">RECORD PAYMENT</div><h3>Mark a contribution</h3><p>Save the contribution immediately to the live member record.</p></div><span class="mark-chip">● LIVE UPDATE</span></div>
         <form id="markForm" class="admin-form mark-form">
-          <div class="form-field"><label for="markWeeks">Weeks / boxes to mark</label><input id="markWeeks" type="number" min="1" max="51" step="1" value="1" required></div>
-          <div class="form-field"><label for="markAmount">Amount received (GH₵)</label><input id="markAmount" type="number" min="1" step="1" required></div>
-          <div class="form-field checkbox-field"><label><input id="markLate" type="checkbox"> Mark as paid late</label></div>
+          <div class="form-field"><label for="markWeeks">Number of weeks</label><input id="markWeeks" type="number" min="1" max="51" step="1" value="1" required></div>
+          <div class="form-field"><label>Amount to receive</label><div class="calculated-amount" id="markAmount">GH₵ 5</div><small class="muted-note">Calculated automatically: weeks × weekly contribution.</small></div>
+          <div class="form-field"><label for="markDate">Date of payment <span class="optional-label">Optional</span></label><input id="markDate" type="date"><small class="muted-note">Leave empty to record today. Earlier dates are allowed; future dates are not.</small></div>
+          <div class="form-field"><label for="markSmsAction">SMS action</label><select id="markSmsAction"><option value="none">Do not send SMS</option><option value="auto">Send SMS automatically</option><option value="preview">Preview SMS before sending</option></select><small class="muted-note">Choose what happens after the contribution is saved.</small></div>
           <div class="mark-summary" id="markSummary">Amount is calculated from the member's weekly contribution.</div>
+          <div class="mark-summary mark-rule-note">The app's rule is applied: the mark is automatically flagged late when the member was 6 or more weeks behind before this payment. The # / ✓ symbol follows the same collection-week pattern as the app.</div>
           <button class="admin-primary" id="saveMarkBtn" type="submit">Save contribution mark</button>
           <div id="markFormMsg" class="form-feedback hidden" role="status"></div>
         </form>
@@ -169,6 +177,19 @@
     </section>
   </section>
 </main>
+<dialog id="smsPreviewDialog" class="sms-preview-dialog" aria-labelledby="smsPreviewTitle">
+  <div class="sms-preview-content">
+    <div class="eyebrow">MESSAGE REVIEW</div>
+    <h2 id="smsPreviewTitle">Preview SMS</h2>
+    <p class="sms-preview-recipient">Recipient: <strong id="smsPreviewRecipient">—</strong></p>
+    <label for="smsPreviewBody">Message (you may edit before sending)</label>
+    <textarea id="smsPreviewBody" rows="6" maxlength="1000"></textarea>
+    <div class="sms-preview-actions">
+      <button class="admin-quiet" id="cancelSmsPreview" type="button">Do not send</button>
+      <button class="admin-primary" id="confirmSmsPreview" type="button">Send this SMS</button>
+    </div>
+  </div>
+</dialog>
 <footer class="admin-footer"><div class="wrap footer-inner"><div><span class="org">Liberty Gad Susu Enterprise</span> <span>· Secure administration</span></div><div>Support: <a href="tel:+233547079851">054 707 9851</a></div></div></footer>
 
 <script src="firebase-config.js"></script>
