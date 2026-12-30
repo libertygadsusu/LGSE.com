@@ -263,3 +263,40 @@
 .member-edit-content label { display:block; margin-bottom:6px; color:#dce4df; font-size:.82rem; font-weight:700; }
 .member-edit-content input,.member-edit-content select { width:100%; min-width:0; color:#edf2ed; background:#0d1518; border:1px solid rgba(187,204,196,.17); border-radius:12px; padding:13px 14px; font:inherit; font-size:.92rem; outline:none; }
 .member-edit-content input:focus,.member-edit-content select:focus { border-color:rgba(226,190,111,.65); box-shadow:0 0 0 3px rgba(226,190,111,.09); }
+
+/* Separate member search fields and channel-aware collector reports */
+.directory-tools.directory-filters {
+  grid-template-columns: minmax(120px,.7fr) minmax(180px,1.2fr) minmax(160px,1fr) minmax(150px,.8fr) auto;
+  align-items:end;
+}
+.directory-filters .form-field { min-width:0; gap:6px; }
+.directory-filters .form-field>label { font-size:.72rem; color:#cbd6ce; }
+.directory-filters input,.directory-filters select { width:100%; min-width:0; }
+.collector-report-panel { padding:22px; }
+.collector-report-filters { display:grid; grid-template-columns:repeat(2,minmax(150px,1fr)) minmax(180px,1fr) auto; gap:12px; align-items:end; }
+.collector-report-filters .admin-primary { min-height:46px; white-space:nowrap; }
+.collector-summary-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:11px; margin:18px 0; }
+.collector-summary-card { min-width:0; padding:17px; border:1px solid rgba(230,189,99,.14); border-radius:14px; background:rgba(255,255,255,.025); }
+.collector-summary-card small { display:block; color:#98a79f; font-size:.66rem; font-weight:800; letter-spacing:.1em; line-height:1.45; }
+.collector-summary-card strong { display:block; margin-top:9px; color:#f2d790; font-size:clamp(1.1rem,2.5vw,1.55rem); font-variant-numeric:tabular-nums; }
+.collector-summary-card.momo { border-color:rgba(96,181,226,.22); }
+.collector-summary-card.momo strong { color:#9bd7f4; }
+.collector-summary-card.cash { border-color:rgba(104,208,145,.22); }
+.collector-summary-card.cash strong { color:#9ee0b4; }
+.collector-table-wrap { margin-top:15px; }
+.collector-table-wrap table { min-width:760px; }
+.collector-table-wrap td small { display:block; margin-top:4px; color:#899991; font-size:.68rem; }
+#collectorReportMessage { margin-top:13px; }
+#markMomoAmount { font-variant-numeric:tabular-nums; }
+@media(max-width:900px) {
+  .directory-tools.directory-filters { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .directory-filters .count-label { align-self:center; }
+  .collector-report-filters { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .collector-summary-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+@media(max-width:520px) {
+  .directory-tools.directory-filters { grid-template-columns:1fr; }
+  .collector-report-filters { grid-template-columns:1fr; }
+  .collector-summary-grid { grid-template-columns:1fr 1fr; }
+  .collector-report-panel { padding:15px; }
+}

@@ -52,6 +52,7 @@
     window.scrollTo({top:0, behavior:'smooth'});
     if (name === 'sms') { updateSmsRecipientCount(); loadSmsHistory(); }
     if (name === 'admins') loadAdmins();
+    if (name === 'collectors') renderCollectorsReport();
   }
   function mapMember(key, raw) {
     const record = raw && typeof raw === 'object' ? raw : {};
@@ -74,6 +75,7 @@
     nextMemberSequence = Math.max(0, int(sequenceSnapshot.val(), 0));
     populateCycleOptions();
     renderOverview(); renderDirectory(); renderRecentMembers(); fillMemberSelects(); updateMemberIdPreview();
+    if ($('page-collectors') && !$('collectorFromDate').value && !$('collectorToDate').value) { const today = todayLocalDate(); $('collectorFromDate').value = today; $('collectorToDate').value = today; }
   }
   async function fetchAdminProfile(user) {
     const snapshot = await db.ref('users/' + user.uid).once('value');
@@ -168,11 +170,25 @@
     }
   }
   function renderDirectory() {
-    const query = ($('memberSearch').value || '').trim().toLowerCase();
+    const idQuery = ($('memberIdFilter').value || '').trim().toLowerCase();
+    const nameQuery = ($('memberNameFilter').value || '').trim().toLowerCase();
+    const phoneQueryRaw = ($('memberPhoneFilter').value || '').replace(/[^0-9+]/g, '');
+    const phoneQuery = phoneQueryRaw.startsWith('0') ? '233' + phoneQueryRaw.slice(1) : phoneQueryRaw.replace(/^\+/, '');
     const cycle = $('cycleFilter').value;
     const matches = members.filter(member => {
-      const textMatch = [member.name,member.id,member.phone].some(value => String(value || '').toLowerCase().includes(query));
-      return textMatch && (cycle === 'all' || member.cycle === cycle);
+      // ID search is exact by design: entering 12 returns member ID 12,
+      // not IDs 12, 112, 120, etc. Name and phone remain partial matches.
+      const idMatch = !idQuery || String(member.id || '').trim().toLowerCase() === idQuery;
+      const nameMatch = !nameQuery || String(member.name || '').toLowerCase().includes(nameQuery);
+      const registrationDetails = member.registration_details && typeof member.registration_details === 'object' ? member.registration_details : {};
+      const phoneValues = [member.phone, member.whatsapp_number, registrationDetails.whatsapp_number]
+        .filter(Boolean)
+        .map(value => {
+          const digits = String(value).replace(/[^0-9+]/g, '');
+          return digits.startsWith('0') ? '233' + digits.slice(1) : digits.replace(/^\+/, '');
+        });
+      const phoneMatch = !phoneQuery || phoneValues.some(value => value.includes(phoneQuery));
+      return idMatch && nameMatch && phoneMatch && (cycle === 'all' || member.cycle === cycle);
     });
     $('memberDirectory').innerHTML = '';
     $('memberCountLabel').textContent = matches.length + ' member' + (matches.length === 1 ? '' : 's');
@@ -183,7 +199,8 @@
       card.addEventListener('click', () => openMember(member)); $('memberDirectory').appendChild(card);
     }
   }
-  $('memberSearch').addEventListener('input', renderDirectory); $('cycleFilter').addEventListener('change', renderDirectory);
+  ['memberIdFilter','memberNameFilter','memberPhoneFilter'].forEach(id => $(id).addEventListener('input', renderDirectory));
+  $('cycleFilter').addEventListener('change', renderDirectory);
 
   function openMember(member) {
     currentMember = member;
@@ -196,6 +213,7 @@
     $('markWeeks').disabled = remaining <= 0;
     $('saveMarkBtn').disabled = remaining <= 0;
     $('markDate').value = '';
+    $('markMomoAmount').value = '0';
     $('markSmsAction').value = 'none';
     updateMarkSummary();
     clearFeedback('markFormMsg');
@@ -526,6 +544,8 @@
           count: firstCount,
           weekly_amount: weekly,
           paid: firstContribution,
+          momo_amount: 0,
+          cash_amount: firstContribution,
           late: isLateBeforeContribution($('newCycle').value, []),
           symbol: '#',
           actor_name: currentAdmin.name
@@ -675,11 +695,16 @@
     const remaining = Math.max(0, BOX_COUNT - totalBoxes(currentMember));
     const safeWeeks = Math.min(weeks, remaining);
     const amount = safeWeeks * weekly;
+    const momo = Math.max(0, Number($('markMomoAmount').value) || 0);
+    const cash = Math.max(0, amount - Math.min(momo, amount));
     const late = isLateBeforeContribution(currentMember.cycle, currentMember.marks || []);
     $('markAmount').textContent = money(amount);
-    $('markSummary').textContent = 'Weekly contribution: ' + money(weekly) + ' · ' + safeWeeks + ' box(es) · amount to receive: ' + money(amount) + ' · ' + remaining + ' boxes currently remaining. ' + (late ? 'This payment will be marked LATE by the app rule (6+ weeks behind).' : 'This payment will not be marked late by the app rule.');
+    $('markMomoAmount').max = String(amount);
+    $('markCashAmount').textContent = money(cash);
+    $('markSummary').textContent = 'Weekly contribution: ' + money(weekly) + ' · ' + safeWeeks + ' box(es) · full amount to receive: ' + money(amount) + ' · MoMo: ' + money(momo) + ' · physical cash: ' + money(cash) + ' · ' + remaining + ' boxes currently remaining. ' + (late ? 'This payment will be marked LATE by the app rule (6+ weeks behind).' : 'This payment will not be marked late by the app rule.');
   }
   $('markWeeks').addEventListener('input', updateMarkSummary);
+  $('markMomoAmount').addEventListener('input', updateMarkSummary);
   $('markDate').addEventListener('change', updateMarkSummary);
   $('markForm').addEventListener('submit', async event => {
     event.preventDefault(); clearFeedback('markFormMsg'); $('saveMarkBtn').disabled = true;
@@ -687,10 +712,14 @@
     try {
       if (!currentMember) throw new Error('Select a member first.');
       const weeks = int($('markWeeks').value);
+      const momoAmountInput = Number($('markMomoAmount').value) || 0;
       const weekly = Math.max(5, int(currentMember.weekly_amount, 5));
       const remaining = Math.max(0, BOX_COUNT - totalBoxes(currentMember));
       if (remaining <= 0) throw new Error('All 51 contribution boxes are already marked for this member.');
       if (weeks < 1 || weeks > remaining) throw new Error('Choose between 1 and ' + remaining + ' remaining box(es).');
+      if (!Number.isFinite(momoAmountInput) || momoAmountInput < 0) throw new Error('Enter a valid MoMo amount.');
+      const expectedFullAmount = weeks * weekly;
+      if (momoAmountInput > expectedFullAmount) throw new Error('MoMo received cannot be greater than the full amount to receive (' + money(expectedFullAmount) + ').');
       const dateInput = $('markDate').value.trim();
       const dateText = dateInput ? parseDisplayDateToISO(dateInput) : '';
       if (dateInput && !dateText) throw new Error('Enter the payment date as DD/MM/YYYY, for example 30/12/2026.');
@@ -722,6 +751,8 @@
       let overflow = false;
       let abortReason = '';
       let actualPaid = weeks * weekly;
+      let actualMomo = momoAmountInput;
+      let actualCash = Math.max(0, actualPaid - actualMomo);
       const result = await ref.transaction(record => {
         transactionCalls += 1;
         let workingRecord = record;
@@ -746,6 +777,8 @@
         if (markedBefore + weeks > BOX_COUNT) { overflow = true; abortReason = 'This payment would exceed the 51 contribution boxes for the current sheet.'; return; }
         const recordWeekly = Math.max(5, int(workingRecord.weekly_amount, weekly));
         actualPaid = weeks * recordWeekly;
+        if (actualMomo > actualPaid) { abortReason = 'MoMo received cannot exceed the full contribution amount from the current member record (' + actualPaid + ').'; return; }
+        actualCash = actualPaid - actualMomo;
         const symbol = getNextContributionSymbol(marks, markTimestamp);
         const late = currentCycleWeek(workingRecord.cycle || currentMember.cycle) - markedBefore >= 6;
         marks.push({
@@ -753,6 +786,8 @@
           count: weeks,
           weekly_amount: recordWeekly,
           paid: actualPaid,
+          momo_amount: actualMomo,
+          cash_amount: actualCash,
           late,
           symbol,
           actor_name: currentAdmin.name
@@ -777,10 +812,11 @@
       $('markWeeks').disabled = totalBoxes(currentMember) >= BOX_COUNT;
       $('saveMarkBtn').disabled = totalBoxes(currentMember) >= BOX_COUNT;
       $('markDate').value = '';
+      $('markMomoAmount').value = '0';
       $('markSmsAction').value = 'none';
       updateMarkSummary();
 
-      let completion = 'Contribution saved for ' + currentMember.name + '. ' + weeks + ' box(es) marked for ' + money(actualPaid) + '.';
+      let completion = 'Contribution saved for ' + currentMember.name + '. ' + weeks + ' box(es) marked for ' + money(actualPaid) + '. MoMo: ' + money(actualMomo) + '; physical cash: ' + money(actualCash) + '.';
       let feedbackKind = 'ok';
       const phone = normalizePhone(currentMember.phone);
       if (smsAction === 'none') {
@@ -932,6 +968,83 @@
       }
     } catch (_) { node.innerHTML = '<span class="muted-note">SMS history will appear after the SMS function is configured.</span>'; }
   }
+
+
+  // Collectors report: all marks are grouped by their recorded collector.
+  // Legacy marks without channel fields are treated as physical cash in full.
+  function markDateISO(mark) {
+    const raw = mark && (mark.timestamp ?? mark.mark_timestamp ?? mark.paid_at ?? mark.date);
+    if (raw == null || raw === '') return '';
+    if (typeof raw === 'number' || /^\d+$/.test(String(raw))) {
+      let n = Number(raw); if (n > 100000000000) n /= 1000;
+      const d = new Date(n * 1000);
+      if (!Number.isFinite(d.getTime())) return '';
+      return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
+    }
+    const text = String(raw).trim();
+    if (/^\d{4}-\d{2}-\d{2}/.test(text)) return text.slice(0,10);
+    const display = text.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+    return display ? display[3] + '-' + display[2].padStart(2,'0') + '-' + display[1].padStart(2,'0') : '';
+  }
+  function markCollectorName(mark) {
+    return String(mark.actor_name || mark.collector_name || mark.recorded_by || mark.collected_by || mark.marked_by || 'Unattributed').trim() || 'Unattributed';
+  }
+  function renderCollectorsReport() {
+    if (!$('collectorReportBody')) return;
+    const from = $('collectorFromDate').value || '';
+    const to = $('collectorToDate').value || '';
+    const chosenCollector = $('collectorNameFilter').value || 'all';
+    const groups = new Map();
+    let grand = { full:0, momo:0, cash:0, boxes:0 };
+    for (const member of members) {
+      for (const mark of marksArray(member.marks)) {
+        const date = markDateISO(mark);
+        if (from && (!date || date < from)) continue;
+        if (to && (!date || date > to)) continue;
+        const collector = markCollectorName(mark);
+        if (chosenCollector !== 'all' && collector !== chosenCollector) continue;
+        const full = Math.max(0, Number(mark.paid) || 0);
+        const momo = Math.max(0, Number(mark.momo_amount) || 0);
+        const cash = mark.cash_amount == null ? Math.max(0, full - momo) : Math.max(0, Number(mark.cash_amount) || 0);
+        const boxes = Math.max(1, int(mark.count, 1));
+        if (!groups.has(collector)) groups.set(collector, { name:collector, members:new Set(), full:0, momo:0, cash:0, boxes:0, marks:0 });
+        const group = groups.get(collector);
+        group.members.add(String(member.id || member.firebaseKey));
+        group.full += full; group.momo += momo; group.cash += cash; group.boxes += boxes; group.marks += 1;
+        grand.full += full; grand.momo += momo; grand.cash += cash; grand.boxes += boxes;
+      }
+    }
+    const allCollectors = new Set();
+    members.forEach(member => marksArray(member.marks).forEach(mark => allCollectors.add(markCollectorName(mark))));
+    const select = $('collectorNameFilter');
+    const previous = select.value || 'all';
+    select.innerHTML = '<option value="all">All collectors</option>' + [...allCollectors].sort((a,b) => a.localeCompare(b)).map(name => '<option value="' + esc(name) + '">' + esc(name) + '</option>').join('');
+    select.value = allCollectors.has(previous) ? previous : 'all';
+    const rows = [...groups.values()].sort((a,b) => b.full - a.full);
+    $('collectorTotalReceived').textContent = money(grand.full);
+    $('collectorTotalMomo').textContent = money(grand.momo);
+    $('collectorTotalCash').textContent = money(grand.cash);
+    $('collectorTotalBoxes').textContent = grand.boxes.toLocaleString();
+    const body = $('collectorReportBody'); body.innerHTML = '';
+    if (!rows.length) {
+      body.innerHTML = '<tr><td colspan="6">No collection records match these filters.</td></tr>';
+    } else {
+      for (const row of rows) {
+        const tr = document.createElement('tr');
+        tr.innerHTML = '<td><b>' + esc(row.name) + '</b><small>' + row.marks + ' payment mark(s)</small></td><td>' + row.members.size + '</td><td>' + row.boxes + '</td><td class="c-gold">' + esc(money(row.full)) + '</td><td>' + esc(money(row.momo)) + '</td><td>' + esc(money(row.cash)) + '</td>';
+        body.appendChild(tr);
+      }
+    }
+    $('collectorReportMessage').textContent = 'Report includes only contribution marks within the selected date range. Older records without MoMo data are counted as physical cash; no historical MoMo amount has been guessed.';
+  }
+  $('applyCollectorReportBtn').addEventListener('click', renderCollectorsReport);
+  $('refreshCollectorsBtn').addEventListener('click', async () => {
+    $('refreshCollectorsBtn').disabled = true;
+    try { await fetchMemberRecords(); renderCollectorsReport(); }
+    catch (error) { $('collectorReportMessage').textContent = 'Could not refresh report: ' + error.message; }
+    finally { $('refreshCollectorsBtn').disabled = false; }
+  });
+  $('collectorNameFilter').addEventListener('change', renderCollectorsReport);
 
   async function loadAdmins() {
     try {

@@ -65,6 +65,7 @@
       <button class="active" data-page="overview">Overview</button>
       <button data-page="members">Members</button>
       <button data-page="register">Register member</button>
+      <button data-page="collectors">Collectors report</button>
       <button data-page="sms">SMS centre</button>
       <button data-page="admins">Admin accounts</button>
     </nav>
@@ -94,7 +95,13 @@
 
     <section class="admin-page hidden" id="page-members">
       <div class="section-heading"><div><div class="eyebrow">MEMBER DIRECTORY</div><h2>All members</h2><p>Search by member name, member ID or phone number.</p></div><button class="admin-primary" data-go="register" type="button">＋ Register member</button></div>
-      <div class="directory-tools"><input id="memberSearch" type="search" placeholder="Search members…"><select id="cycleFilter"><option value="all">All cycles</option></select><span id="memberCountLabel" class="count-label">0 members</span></div>
+      <div class="directory-tools directory-filters">
+        <div class="form-field"><label for="memberIdFilter">Exact member ID</label><input id="memberIdFilter" type="search" inputmode="numeric" placeholder="e.g. 12" autocomplete="off"></div>
+        <div class="form-field"><label for="memberNameFilter">Member name</label><input id="memberNameFilter" type="search" placeholder="Search name" autocomplete="off"></div>
+        <div class="form-field"><label for="memberPhoneFilter">Phone number</label><input id="memberPhoneFilter" type="search" inputmode="tel" placeholder="Search phone" autocomplete="off"></div>
+        <div class="form-field"><label for="cycleFilter">Savings cycle</label><select id="cycleFilter"><option value="all">All cycles</option></select></div>
+        <span id="memberCountLabel" class="count-label">0 members</span>
+      </div>
       <div id="memberDirectory" class="member-directory"></div>
       <div id="memberEmpty" class="empty-state hidden"><b>No matching members</b><span>Try another name, ID or phone number.</span></div>
     </section>
@@ -129,6 +136,8 @@
         <form id="markForm" class="admin-form mark-form">
           <div class="form-field"><label for="markWeeks">Number of boxes</label><input id="markWeeks" type="number" min="1" max="51" step="1" value="1" required></div>
           <div class="form-field"><label>Amount to receive</label><div class="calculated-amount" id="markAmount">GH₵ 5</div><small class="muted-note">The number of boxes selected determines the amount to receive.</small></div>
+          <div class="form-field"><label for="markMomoAmount">MoMo received (GH₵)</label><input id="markMomoAmount" type="number" min="0" step="0.01" value="0" inputmode="decimal"><small class="muted-note">Optional. MoMo is part of the amount to receive; it does not change boxes or savings.</small></div>
+          <div class="form-field"><label>Physical cash to receive</label><div class="calculated-amount" id="markCashAmount">GH₵ 5</div><small class="muted-note">Amount to receive minus MoMo received.</small></div>
           <div class="form-field"><label for="markDate">Date of payment <span class="optional-label">Optional</span></label><input id="markDate" type="text" inputmode="numeric" autocomplete="off" placeholder="DD/MM/YYYY" maxlength="10" pattern="[0-9]{2}/[0-9]{2}/[0-9]{4}"><small class="muted-note">Enter DD/MM/YYYY. Leave empty to record today. Earlier dates are allowed; future dates are not.</small></div>
           <div class="form-field"><label for="markSmsAction">SMS action</label><select id="markSmsAction"><option value="none">Do not send SMS</option><option value="auto">Send SMS automatically</option><option value="preview">Preview SMS before sending</option></select><small class="muted-note">Choose what happens after the contribution is saved.</small></div>
           <div class="mark-summary" id="markSummary">Amount is calculated from the member's weekly contribution.</div>
@@ -146,7 +155,27 @@
       </div>
       <div class="detail-member-head"><div><h3 id="m-name">Member</h3><div class="meta"><span class="chip" id="m-cycle">CYCLE</span><span class="verified" id="m-id"></span><span class="verified" id="m-phone"></span></div></div><span class="weekly-note">Weekly: GH₵ <b id="wamt">5</b></span></div>
       <div class="legend"><span class="li"><span class="swatch paid"></span> Paid week</span><span class="li"><span class="swatch today"></span> Paid today</span><span class="li"><span class="swatch late"></span> Paid late</span><span class="li"><span class="swatch empty"></span> Not marked</span></div>
-      <article class="panel-card contribution-sheet"><h3>51-week contribution sheet</h3><div class="boxes" id="boxes"></div><div class="hist"><h3>Payment history</h3><div class="tablewrap"><table><thead><tr><th>Date</th><th>Boxes</th><th>Symbol</th><th>Amount</th><th>Status</th><th>Recorded by</th></tr></thead><tbody id="histbody"></tbody><tfoot><tr><td colspan="3">Total</td><td class="c-gold" id="h-total"></td><td colspan="2" id="h-count"></td></tr></tfoot></table></div></div></article>
+      <article class="panel-card contribution-sheet"><h3>51-week contribution sheet</h3><div class="boxes" id="boxes"></div><div class="hist"><h3>Payment history</h3><div class="tablewrap"><table><thead><tr><th>Date</th><th>Boxes</th><th>Symbol</th><th>Amount</th><th>MoMo</th><th>Physical cash</th><th>Status</th><th>Recorded by</th></tr></thead><tbody id="histbody"></tbody><tfoot><tr><td colspan="3">Total</td><td class="c-gold" id="h-total"></td><td id="h-momo"></td><td id="h-cash"></td><td colspan="2" id="h-count"></td></tr></tfoot></table></div></div></article>
+    </section>
+
+    <section class="admin-page hidden" id="page-collectors">
+      <div class="section-heading"><div><div class="eyebrow">DAILY CASH CONTROL</div><h2>Collectors report</h2><p>Compare MoMo received and physical cash collected. Box totals remain based on the full contribution amount.</p></div><button class="admin-quiet" id="refreshCollectorsBtn" type="button">↻ Refresh report</button></div>
+      <article class="panel-card collector-report-panel">
+        <div class="collector-report-filters">
+          <div class="form-field"><label for="collectorFromDate">From date</label><input id="collectorFromDate" type="date"></div>
+          <div class="form-field"><label for="collectorToDate">To date</label><input id="collectorToDate" type="date"></div>
+          <div class="form-field"><label for="collectorNameFilter">Collector</label><select id="collectorNameFilter"><option value="all">All collectors</option></select></div>
+          <button class="admin-primary" id="applyCollectorReportBtn" type="button">Apply filters</button>
+        </div>
+        <div class="collector-summary-grid">
+          <div class="collector-summary-card"><small>FULL CONTRIBUTIONS</small><strong id="collectorTotalReceived">GH₵ 0</strong></div>
+          <div class="collector-summary-card momo"><small>MOMO RECEIVED</small><strong id="collectorTotalMomo">GH₵ 0</strong></div>
+          <div class="collector-summary-card cash"><small>PHYSICAL CASH</small><strong id="collectorTotalCash">GH₵ 0</strong></div>
+          <div class="collector-summary-card"><small>BOXES MARKED</small><strong id="collectorTotalBoxes">0</strong></div>
+        </div>
+        <div class="tablewrap collector-table-wrap"><table><thead><tr><th>Collector</th><th>Members</th><th>Boxes</th><th>Full amount</th><th>MoMo</th><th>Physical cash</th></tr></thead><tbody id="collectorReportBody"></tbody></table></div>
+        <div id="collectorReportMessage" class="muted-note"></div>
+      </article>
     </section>
 
     <section class="admin-page hidden" id="page-sms">

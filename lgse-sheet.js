@@ -123,8 +123,14 @@ function lgseRenderSheet(m) {
 
   const tb = lgse$('histbody');
   tb.innerHTML = '';
+  let historyMomo = 0, historyCash = 0;
   const marks = (m.marks || []).slice().reverse();
   for (const mk of marks) {
+    const fullAmount = Number(mk.paid) || 0;
+    const momoAmount = Math.max(0, Number(mk.momo_amount) || 0);
+    const cashAmount = mk.cash_amount == null ? Math.max(0, fullAmount - momoAmount) : Math.max(0, Number(mk.cash_amount) || 0);
+    historyMomo += momoAmount;
+    historyCash += cashAmount;
     const tr = document.createElement('tr');
     const status = lgseIsToday(mk.timestamp) ? '<span class="c-green">Today</span>' :
       mk.late ? '<span class="c-red">Paid late</span>' : '<span style="color:var(--gold2)">Paid</span>';
@@ -132,12 +138,16 @@ function lgseRenderSheet(m) {
       '<td class="mono">' + lgseFmtDate(mk.timestamp) + '</td>' +
       '<td>' + Math.max(1, mk.count || 1) + '</td>' +
       '<td>' + lgseEsc(mk.symbol || '\u2014') + '</td>' +
-      '<td class="c-gold">' + lgseGH(mk.paid || 0) + '</td>' +
+      '<td class="c-gold">' + lgseGH(fullAmount) + '</td>' +
+      '<td>' + lgseGH(momoAmount) + '</td>' +
+      '<td>' + lgseGH(cashAmount) + '</td>' +
       '<td>' + status + '</td>' +
       '<td>' + lgseEsc(mk.actor_name || '\u2014') + '</td>';
     tb.appendChild(tr);
   }
   lgse$('h-total').textContent = lgseGH(saved);
+  if (lgse$('h-momo')) lgse$('h-momo').textContent = lgseGH(historyMomo);
+  if (lgse$('h-cash')) lgse$('h-cash').textContent = lgseGH(historyCash);
   lgse$('h-count').textContent = marked + ' box' + (marked === 1 ? '' : 'es') + ' marked';
 }
 

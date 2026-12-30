@@ -116,3 +116,6 @@ Open `http://localhost:8080/` for the member portal and `http://localhost:8080/a
 - Do not add passwords, PINs or authentication tokens to member records.
 - The `/members/{memberId}` individual read rule remains public only to preserve the current name + ID member portal model. This is not strong privacy: the member data export and the individual database records can be inspected by determined visitors. A future privacy-hardening change should move member lookup behind an authenticated backend and remove public member reads.
 - Do not send SMS to people who have not provided a valid contact number or who should not receive the communication.
+
+
+Latest admin update: directory filters include exact member ID plus separate name and phone/WhatsApp filters. Collector reports group contribution marks by collector and date, splitting full contribution totals into MoMo and physical cash. Existing contribution `paid` values remain the complete contribution amount; `momo_amount` and `cash_amount` are reporting-only channels.
