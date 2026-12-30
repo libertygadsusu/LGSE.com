@@ -120,7 +120,11 @@
 
     <section class="admin-page hidden" id="page-detail">
       <div class="section-heading"><div><div class="eyebrow">MEMBER RECORD</div><h2 id="detailTitle">Member details</h2><p>Review the contribution history and record a new payment.</p></div><button class="admin-quiet" data-go="members" type="button">← Back to members</button></div>
-      <div class="detail-actions"><button class="admin-primary" id="detailSmsBtn" type="button">✉ Send SMS to this member</button></div>
+      <div class="detail-actions">
+        <button class="admin-quiet" id="detailUndoBtn" type="button" disabled>↶ Undo last marking</button>
+        <button class="admin-quiet" id="detailEditBtn" type="button">✎ Edit member</button>
+        <button class="admin-primary" id="detailSmsBtn" type="button">✉ Send SMS to this member</button>
+      </div>
       <article class="panel-card mark-panel"><div class="panel-heading"><div><div class="eyebrow">RECORD PAYMENT</div><h3>Mark a contribution</h3><p>Save the contribution immediately to the live member record.</p></div><span class="mark-chip">● LIVE UPDATE</span></div>
         <form id="markForm" class="admin-form mark-form">
           <div class="form-field"><label for="markWeeks">Number of boxes</label><input id="markWeeks" type="number" min="1" max="51" step="1" value="1" required></div>
@@ -177,6 +181,24 @@
     </section>
   </section>
 </main>
+<dialog id="editMemberDialog" class="member-edit-dialog" aria-labelledby="editMemberTitle">
+  <form id="editMemberForm" class="member-edit-content" method="dialog">
+    <div class="eyebrow">MEMBER RECORD</div>
+    <h2 id="editMemberTitle">Edit member details</h2>
+    <p class="muted-note">Correct the member profile and registration date. The member ID cannot be changed.</p>
+    <div class="member-edit-grid">
+      <div class="form-field"><label for="editMemberId">Member ID</label><input id="editMemberId" type="text" readonly></div>
+      <div class="form-field"><label for="editMemberName">Full name</label><input id="editMemberName" type="text" maxlength="80" required></div>
+      <div class="form-field"><label for="editMemberPhone">Phone number <span class="optional-label">Optional</span></label><input id="editMemberPhone" type="tel" inputmode="tel" placeholder="024 000 0000"></div>
+      <div class="form-field"><label for="editMemberWhatsapp">WhatsApp number <span class="optional-label">Optional</span></label><input id="editMemberWhatsapp" type="tel" inputmode="tel" placeholder="024 000 0000"></div>
+      <div class="form-field"><label for="editMemberCycle">Contribution cycle</label><select id="editMemberCycle"></select></div>
+      <div class="form-field"><label for="editMemberWeekly">Weekly contribution (GH₵)</label><input id="editMemberWeekly" type="number" min="5" step="1" required></div>
+      <div class="form-field"><label for="editMemberRegistrationDate">Registration date</label><input id="editMemberRegistrationDate" type="text" inputmode="numeric" maxlength="10" placeholder="DD/MM/YYYY" required></div>
+    </div>
+    <div id="editMemberMsg" class="form-feedback hidden" role="status"></div>
+    <div class="member-edit-actions"><button class="admin-quiet" id="cancelEditMemberBtn" type="button">Cancel</button><button class="admin-primary" id="saveEditedMemberBtn" type="submit">Save changes</button></div>
+  </form>
+</dialog>
 <dialog id="smsPreviewDialog" class="sms-preview-dialog" aria-labelledby="smsPreviewTitle">
   <div class="sms-preview-content">
     <div class="eyebrow">MESSAGE REVIEW</div>

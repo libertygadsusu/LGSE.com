@@ -189,6 +189,7 @@
     currentMember = member;
     $('detailTitle').textContent = member.name;
     lgseRenderSheet(member);
+    $('detailUndoBtn').disabled = marksArray(member.marks).length === 0;
     const remaining = Math.max(0, BOX_COUNT - totalBoxes(member));
     $('markWeeks').value = remaining > 0 ? '1' : '0';
     $('markWeeks').max = String(remaining);
@@ -204,6 +205,174 @@
     if (!currentMember) return;
     $('smsAudience').value = 'single'; fillMemberSelects(); $('smsSingleMember').value = currentMember.firebaseKey; updateSmsRecipientCount(); showPage('sms');
   });
+
+  $('detailUndoBtn').addEventListener('click', undoLastContribution);
+  $('detailEditBtn').addEventListener('click', openEditMemberDialog);
+  $('cancelEditMemberBtn').addEventListener('click', () => $('editMemberDialog').close());
+  $('editMemberForm').addEventListener('submit', saveEditedMember);
+  attachDateInputFormatting($('editMemberRegistrationDate'));
+
+  function selectedMemberSnapshot() {
+    if (!currentMember) throw new Error('Select a member first.');
+    return currentMember;
+  }
+
+  async function transactMemberSafely(member, updater, actionLabel) {
+    const memberId = String(member.id || '').trim();
+    const ref = await getCanonicalMemberRef(member);
+    const preflight = await ref.once('value');
+    if (!preflight.exists()) throw new Error('The member record could not be found in Firebase. Refresh the record and try again.');
+    const value = preflight.val();
+    if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).length === 0) {
+      throw new Error('Firebase returned an incomplete member record. No changes were made.');
+    }
+    const seed = JSON.parse(JSON.stringify(value));
+    if (seed.id && String(seed.id) !== memberId) throw new Error('The Firebase record does not match this member ID. No changes were made.');
+    if (!seed.id) seed.id = memberId;
+    let callbackCount = 0;
+    let abortReason = '';
+    const result = await ref.transaction(record => {
+      callbackCount += 1;
+      let working = record;
+      if (!working || typeof working !== 'object' || Array.isArray(working) || Object.keys(working).length === 0) {
+        if (callbackCount !== 1) {
+          abortReason = 'The member record changed during the save. Refresh and try again.';
+          return;
+        }
+        working = JSON.parse(JSON.stringify(seed));
+      }
+      if (String(working.id || memberId) !== memberId) {
+        abortReason = 'The member ID no longer matches this Firebase record. No changes were made.';
+        return;
+      }
+      working.id = memberId;
+      const updated = updater(working);
+      if (!updated) return;
+      working.last_updated = Math.floor(Date.now() / 1000);
+      working.updated_by = currentAdmin ? currentAdmin.name : 'Admin';
+      working.version = Math.max(0, int(working.version, 0)) + 1;
+      return working;
+    }, undefined, false);
+    if (!result.committed) throw new Error(abortReason || actionLabel + ' was not committed. Refresh the record and try again.');
+    await fetchMemberRecords();
+    const refreshed = members.find(item => item.id === memberId);
+    if (!refreshed) throw new Error(actionLabel + ' was saved, but the member could not be reloaded. Refresh the page.');
+    currentMember = refreshed;
+    openMember(refreshed);
+    return refreshed;
+  }
+
+  async function undoLastContribution() {
+    try {
+      const member = selectedMemberSnapshot();
+      const existing = marksArray(member.marks);
+      if (!existing.length) throw new Error('There is no contribution marking to undo.');
+      const last = existing[existing.length - 1] || {};
+      const confirmText = 'Undo the last marking for ' + member.name + '?\n\n' + int(last.count, 1) + ' box(es) · ' + money(last.paid) + '.\n\nThis will remove the latest payment entry. No SMS will be sent.';
+      if (!window.confirm(confirmText)) return;
+      $('detailUndoBtn').disabled = true;
+      let removed = null;
+      const updated = await transactMemberSafely(member, record => {
+        const marks = marksArray(record.marks);
+        if (!marks.length) return undefined;
+        removed = marks.pop();
+        record.marks = marks;
+        record.total_contribution = marks.reduce((sum, mark) => sum + (Number(mark.paid) || 0), 0);
+        record.next_symbol = getNextContributionSymbol(marks, Math.floor(Date.now() / 1000));
+        if (!marks.length && record.registration_details && Number(record.registration_details.first_contribution_received || 0) > 0) {
+          record.registration_details.first_contribution_received = 0;
+        }
+        return record;
+      }, 'Undo contribution');
+      const amount = removed ? Number(removed.paid) || 0 : 0;
+      setFeedback('markFormMsg', 'Last contribution marking was undone for ' + updated.name + '. ' + int(removed && removed.count, 1) + ' box(es), ' + money(amount) + ' removed. No SMS was sent.', 'warn');
+      $('detailUndoBtn').disabled = marksArray(updated.marks).length === 0;
+    } catch (error) {
+      setFeedback('markFormMsg', error.message || 'Could not undo the contribution.', 'error');
+      $('detailUndoBtn').disabled = !currentMember || marksArray(currentMember.marks).length === 0;
+    }
+  }
+
+  function openEditMemberDialog() {
+    try {
+      const member = selectedMemberSnapshot();
+      $('editMemberId').value = member.id;
+      $('editMemberName').value = member.name || '';
+      $('editMemberPhone').value = member.phone || '';
+      const details = member.registration_details && typeof member.registration_details === 'object' ? member.registration_details : {};
+      $('editMemberWhatsapp').value = details.whatsapp_number || '';
+      $('editMemberWeekly').value = String(Math.max(5, int(member.weekly_amount, 5)));
+      const cycle = String(member.cycle || 'december').toLowerCase();
+      $('editMemberCycle').innerHTML = MONTHS.map(month => '<option value="' + esc(month) + '">' + esc(monthLabel(month)) + '</option>').join('');
+      $('editMemberCycle').value = MONTHS.includes(cycle) ? cycle : 'december';
+      const registrationDate = String(details.registration_date || (member.registration_official && member.registration_official.approval_date) || '');
+      $('editMemberRegistrationDate').value = formatDateForDisplay(registrationDate) || formatDateForDisplay(todayLocalDate());
+      clearFeedback('editMemberMsg');
+      $('editMemberDialog').showModal();
+    } catch (error) {
+      globalMessage(error.message || 'Could not open member editor.', 'error');
+    }
+  }
+
+  async function saveEditedMember(event) {
+    event.preventDefault();
+    const saveButton = $('saveEditedMemberBtn');
+    clearFeedback('editMemberMsg');
+    saveButton.disabled = true;
+    try {
+      const member = selectedMemberSnapshot();
+      const name = $('editMemberName').value.trim();
+      const phoneRaw = $('editMemberPhone').value.trim();
+      const whatsappRaw = $('editMemberWhatsapp').value.trim();
+      const phone = phoneRaw ? normalizePhone(phoneRaw) : '';
+      const whatsapp = whatsappRaw ? normalizePhone(whatsappRaw) : '';
+      const weekly = int($('editMemberWeekly').value);
+      const cycle = $('editMemberCycle').value;
+      const registrationDateInput = $('editMemberRegistrationDate').value.trim();
+      const registrationDate = parseDisplayDateToISO(registrationDateInput);
+      if (name.length < 2) throw new Error('Enter the member’s full name.');
+      if (phoneRaw && !phone) throw new Error('Enter a valid Ghana phone number or leave it empty.');
+      if (whatsappRaw && !whatsapp) throw new Error('Enter a valid Ghana WhatsApp number or leave it empty.');
+      if (weekly < 5) throw new Error('Weekly contribution must be at least GH₵5.');
+      if (!MONTHS.includes(cycle)) throw new Error('Choose a valid contribution cycle.');
+      if (!registrationDate) throw new Error('Enter registration date as DD/MM/YYYY.');
+      if (registrationDate > todayLocalDate()) throw new Error('Registration date cannot be later than today.');
+      const oldDetails = member.registration_details && typeof member.registration_details === 'object' ? member.registration_details : {};
+      const oldDate = parseDisplayDateToISO(String(oldDetails.registration_date || (member.registration_official && member.registration_official.approval_date) || ''));
+      const newDateTimestamp = dateStringToUnixMidday(registrationDate);
+      const oldDateDay = oldDate ? Math.floor(dateStringToUnixMidday(oldDate) / 86400) : -1;
+      const updated = await transactMemberSafely(member, record => {
+        record.name = name;
+        record.phone = phone;
+        record.cycle = cycle;
+        record.weekly_amount = weekly;
+        const details = record.registration_details && typeof record.registration_details === 'object' ? record.registration_details : {};
+        const firstContribution = Math.max(0, Number(details.first_contribution_received) || 0);
+        details.registration_date = registrationDate;
+        details.whatsapp_number = whatsapp;
+        record.registration_details = details;
+        const official = record.registration_official && typeof record.registration_official === 'object' ? record.registration_official : {};
+        official.approval_date = registrationDate;
+        record.registration_official = official;
+        const marks = marksArray(record.marks);
+        if (oldDateDay >= 0 && firstContribution > 0 && marks.length) {
+          const firstTimestamp = int(marks[0].timestamp, 0);
+          if (Math.floor(firstTimestamp / 86400) === oldDateDay) {
+            marks[0] = { ...marks[0], timestamp: newDateTimestamp };
+            record.marks = marks;
+          }
+        }
+        return record;
+      }, 'Member update');
+      $('editMemberDialog').close();
+      setFeedback('markFormMsg', 'Member ' + updated.name + ' was updated successfully. Registration date: ' + formatDateForDisplay(registrationDate) + '. No SMS was sent.', 'ok');
+    } catch (error) {
+      setFeedback('editMemberMsg', error.message || 'Could not update member.', 'error');
+    } finally {
+      saveButton.disabled = false;
+    }
+  }
+
 
   function updateMemberIdPreview() {
     const highest = members.reduce((max,member) => Math.max(max, int(member.id,0)),0);
