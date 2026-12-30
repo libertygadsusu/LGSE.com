@@ -12,8 +12,8 @@ const LGSE_WEEK_SECONDS = 604800;
 const lgse$ = (id) => document.getElementById(id);
 const lgseEsc = (s) => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const lgseGH = (n) => 'GH\u20B5 ' + (Number(n) || 0).toLocaleString();
-const lgseFmtDate = (ts) => new Date(ts * 1000).toLocaleDateString('en-GB', {day:'numeric', month:'short', year:'numeric'});
-const lgseFmtDM = (ts) => { const d = new Date(ts * 1000); return d.getDate() + '/' + (d.getMonth() + 1); };
+const lgseFmtDate = (ts) => { const d = new Date(ts * 1000); return String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + '/' + d.getFullYear(); };
+const lgseFmtDM = (ts) => { const d = new Date(ts * 1000); return String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0'); };
 const lgseAltSymbol = (i) => (i % 2 === 0) ? '#' : '\u2713';
 
 /* ---- cycle math, mirroring SusuCycleManager.gd ----

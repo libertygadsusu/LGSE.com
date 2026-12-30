@@ -222,6 +222,39 @@
       date.getMonth() + 1 === Number(value.slice(5, 7)) &&
       date.getDate() === Number(value.slice(8, 10));
   }
+  function formatDateForDisplay(isoDate) {
+    if (!isValidDateString(isoDate)) return '';
+    return isoDate.slice(8, 10) + '/' + isoDate.slice(5, 7) + '/' + isoDate.slice(0, 4);
+  }
+  function parseDisplayDateToISO(value) {
+    const input = String(value || '').trim();
+    if (!input) return '';
+    // Accept strict DD/MM/YYYY for the website; also accept ISO pasted from a record.
+    let day, month, year;
+    const dmy = input.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+    if (dmy) {
+      day = Number(dmy[1]); month = Number(dmy[2]); year = Number(dmy[3]);
+    } else {
+      const iso = input.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      if (!iso) return '';
+      year = Number(iso[1]); month = Number(iso[2]); day = Number(iso[3]);
+    }
+    const normalized = String(year).padStart(4, '0') + '-' + String(month).padStart(2, '0') + '-' + String(day).padStart(2, '0');
+    return isValidDateString(normalized) ? normalized : '';
+  }
+  function attachDateInputFormatting(input) {
+    if (!input) return;
+    input.addEventListener('input', () => {
+      const raw = input.value.trim();
+      // Leave a pasted ISO date untouched; otherwise rebuild the DMY mask
+      // from digits on every keystroke so both slashes appear automatically.
+      if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return;
+      const digits = raw.replace(/\D/g, '').slice(0, 8);
+      if (digits.length > 4) input.value = digits.slice(0, 2) + '/' + digits.slice(2, 4) + '/' + digits.slice(4);
+      else if (digits.length > 2) input.value = digits.slice(0, 2) + '/' + digits.slice(2);
+      else input.value = digits;
+    });
+  }
   function dateStringToUnixMidday(value) {
     if (!isValidDateString(value)) return 0;
     return Math.floor(new Date(value + 'T12:00:00').getTime() / 1000);
@@ -247,7 +280,7 @@
     $('memberForm').reset();
     $('newWeeklyAmount').value = '5';
     $('newRegistrationFee').value = String(REGISTRATION_FEE);
-    $('newRegistrationDate').value = todayLocalDate();
+    $('newRegistrationDate').value = formatDateForDisplay(todayLocalDate());
     $('newFirstContribution').value = '0';
     $('newCycle').value = 'december';
     $('newRegistrationSmsAction').value = 'none';
@@ -268,7 +301,9 @@
       : 'Invalid amount. Enter GH₵0 or a multiple of GH₵' + weekly + '.';
     hint.classList.toggle('field-error-text', !valid);
   }
-  $('newRegistrationDate').value = todayLocalDate();
+  $('newRegistrationDate').value = formatDateForDisplay(todayLocalDate());
+  attachDateInputFormatting($('newRegistrationDate'));
+  attachDateInputFormatting($('markDate'));
   $('skipMemberPhoneBtn').addEventListener('click', () => {
     const phone = $('newMemberPhone');
     const skipping = $('skipMemberPhoneBtn').dataset.skipped !== 'true';
@@ -291,12 +326,13 @@
       const phone = phoneSkipped ? '' : normalizePhone(phoneRaw);
       const whatsapp = whatsappRaw ? normalizePhone(whatsappRaw) : '';
       const weekly = int($('newWeeklyAmount').value);
-      const registrationDate = $('newRegistrationDate').value;
+      const registrationDateInput = $('newRegistrationDate').value;
+      const registrationDate = parseDisplayDateToISO(registrationDateInput);
       const firstContribution = Math.max(0, int($('newFirstContribution').value, 0));
       const smsAction = $('newRegistrationSmsAction').value;
 
       if (name.length < 2) throw new Error('Enter the member’s full name.');
-      if (!registrationDate || !isValidDateString(registrationDate)) throw new Error('Enter a valid registration date.');
+      if (!registrationDate) throw new Error('Enter the registration date as DD/MM/YYYY, for example 30/12/2026.');
       if (registrationDate > todayLocalDate()) throw new Error('Registration date cannot be later than today.');
       if (!phoneSkipped && !phone) throw new Error('Enter a valid Ghana phone number or use Skip phone number.');
       if (whatsappRaw && !whatsapp) throw new Error('Enter a valid Ghana WhatsApp number or leave it empty.');
@@ -335,7 +371,9 @@
         whatsapp_number: whatsapp,
         registration_status: 'approved'
       };
-      const newRef = db.ref('members').push();
+      const newRef = db.ref('members/' + String(nextId));
+      const existingIdSnapshot = await newRef.once('value');
+      if (existingIdSnapshot.exists()) throw new Error('Member ID ' + nextId + ' already exists in Firebase. Refresh the member list and try again.');
       const record = {
         id: String(nextId),
         name,
@@ -367,7 +405,7 @@
       } else if (!phone) {
         completion += ' SMS was skipped because no phone number was provided.';
       } else {
-        const welcomeMessage = 'Dear ' + name + ', welcome to Liberty Gad Susu Enterprise. Your member ID is ' + nextId + '. Your agreed weekly contribution is GHS ' + weekly + '. Registration date: ' + registrationDate + '. Thank you.';
+        const welcomeMessage = 'Dear ' + name + ', welcome to Liberty Gad Susu Enterprise. Your member ID is ' + nextId + '. Your agreed weekly contribution is GHS ' + weekly + '. Registration date: ' + formatDateForDisplay(registrationDate) + '. Thank you.';
         try {
           const outcome = await runSmsAction(smsAction, phone, welcomeMessage, 'Member registration');
           if (outcome === 'cancelled') completion += ' SMS preview was cancelled; no SMS was sent.';
@@ -386,6 +424,80 @@
       updateMemberIdPreview();
     }
   });
+
+  // The Godot app stores member records at /members/{member.id}. Older
+  // website registrations used Firebase push keys. Move those records to the
+  // canonical ID path before editing so the app and website update one record.
+  function stableRecordValue(value) {
+    if (Array.isArray(value)) return '[' + value.map(stableRecordValue).join(',') + ']';
+    if (value && typeof value === 'object') {
+      return '{' + Object.keys(value).sort().map(key => JSON.stringify(key) + ':' + stableRecordValue(value[key])).join(',') + '}';
+    }
+    return JSON.stringify(value);
+  }
+
+  async function getCanonicalMemberRef(member) {
+    const memberId = String(member.id || '').trim();
+    const currentKey = String(member.firebaseKey || '').trim();
+    if (!memberId) throw new Error('This member has no valid member ID. Refresh the record.');
+    if (!currentKey) throw new Error('This member has no Firebase record key. Refresh the member list.');
+
+    const canonicalRef = db.ref('members/' + memberId);
+    if (currentKey === memberId) {
+      const canonicalSnapshot = await canonicalRef.once('value');
+      if (!canonicalSnapshot.exists()) throw new Error('Member ID ' + memberId + ' was not found in Firebase. Refresh the member list.');
+      return canonicalRef;
+    }
+
+    const oldRef = db.ref('members/' + currentKey);
+    const oldSnapshot = await oldRef.once('value');
+    if (!oldSnapshot.exists()) throw new Error('The selected member record is no longer at its loaded Firebase path. Refresh the member list.');
+    const oldRecord = oldSnapshot.val();
+    if (!oldRecord || String(oldRecord.id || '') !== memberId) {
+      throw new Error('The selected Firebase record does not match member ID ' + memberId + '. No changes were made.');
+    }
+
+    const canonicalSnapshot = await canonicalRef.once('value');
+    let canonicalRecord = null;
+    let recordToKeep = oldRecord;
+    if (canonicalSnapshot.exists()) {
+      canonicalRecord = canonicalSnapshot.val() || {};
+      if (String(canonicalRecord.id || '') !== memberId || String(canonicalRecord.name || '').trim().toLowerCase() !== String(oldRecord.name || '').trim().toLowerCase()) {
+        throw new Error('A different record already exists at member ID ' + memberId + '. No contribution was recorded; an administrator must reconcile the duplicate first.');
+      }
+
+      // If app and website have already touched this member, reconcile only
+      // when one mark history is an exact prefix of the other. Divergent
+      // histories are never combined automatically because that could
+      // double-count or lose a payment.
+      const oldMarks = marksArray(oldRecord.marks);
+      const canonicalMarks = marksArray(canonicalRecord.marks);
+      const sameMark = (a, b) => stableRecordValue(a) === stableRecordValue(b);
+      const prefix = (shorter, longer) => shorter.length <= longer.length && shorter.every((mark, index) => sameMark(mark, longer[index]));
+      if (!prefix(oldMarks, canonicalMarks) && !prefix(canonicalMarks, oldMarks)) {
+        throw new Error('This member has two different payment histories in Firebase. No contribution was recorded. Please ask for a record reconciliation before continuing.');
+      }
+      const canonicalIsNewer = Number(canonicalRecord.last_updated || 0) >= Number(oldRecord.last_updated || 0);
+      recordToKeep = { ...(canonicalIsNewer ? oldRecord : canonicalRecord), ...(canonicalIsNewer ? canonicalRecord : oldRecord) };
+      recordToKeep.marks = canonicalMarks.length >= oldMarks.length ? canonicalMarks : oldMarks;
+      recordToKeep.total_contribution = recordToKeep.marks.reduce((sum, mark) => sum + (Number(mark.paid) || 0), 0);
+      if (recordToKeep.marks.length) recordToKeep.next_symbol = recordToKeep.marks[recordToKeep.marks.length - 1].symbol || '#';
+    }
+
+    if (!canonicalSnapshot.exists() || stableRecordValue(recordToKeep) !== stableRecordValue(canonicalRecord)) {
+      await canonicalRef.set(recordToKeep);
+    }
+    const verifySnapshot = await canonicalRef.once('value');
+    if (!verifySnapshot.exists() || String((verifySnapshot.val() || {}).id || '') !== memberId) {
+      throw new Error('Could not verify the member record migration. The original record has been left untouched.');
+    }
+    await oldRef.remove();
+    member.firebaseKey = memberId;
+    memberByKey.delete(currentKey);
+    memberByKey.set(memberId, member);
+    return canonicalRef;
+  }
+
 
   function updateMarkSummary() {
     if (!currentMember) return;
@@ -409,19 +521,24 @@
       const weekly = Math.max(5, int(currentMember.weekly_amount, 5));
       const remaining = Math.max(0, BOX_COUNT - totalBoxes(currentMember));
       if (remaining <= 0) throw new Error('All 51 contribution boxes are already marked for this member.');
-      if (weeks < 1 || weeks > remaining) throw new Error('Choose between 1 and ' + remaining + ' remaining week(s).');
-      const dateText = $('markDate').value;
-      if (dateText && (!isValidDateString(dateText) || dateText > todayLocalDate())) throw new Error('Enter a valid payment date that is not later than today, or leave it empty for today.');
+      if (weeks < 1 || weeks > remaining) throw new Error('Choose between 1 and ' + remaining + ' remaining box(es).');
+      const dateInput = $('markDate').value.trim();
+      const dateText = dateInput ? parseDisplayDateToISO(dateInput) : '';
+      if (dateInput && !dateText) throw new Error('Enter the payment date as DD/MM/YYYY, for example 30/12/2026.');
+      if (dateText && dateText > todayLocalDate()) throw new Error('The payment date cannot be later than today.');
       const markTimestamp = dateText ? dateStringToUnixMidday(dateText) : Math.floor(Date.now() / 1000);
       const now = Math.floor(Date.now() / 1000);
-      const ref = db.ref('members/' + currentMember.firebaseKey);
+      const ref = await getCanonicalMemberRef(currentMember);
+      const beforeSnapshot = await ref.once('value');
+      if (!beforeSnapshot.exists()) throw new Error('The member record could not be found in Firebase. Refresh and select the member again.');
       let overflow = false;
+      let abortReason = '';
       let actualPaid = weeks * weekly;
       const result = await ref.transaction(record => {
-        if (!record || typeof record !== 'object') return;
+        if (!record || typeof record !== 'object') { abortReason = 'Firebase returned an empty member record during the save.'; return; }
         const marks = marksArray(record.marks);
         const markedBefore = marks.reduce((sum,mark) => sum + Math.max(1,int(mark.count,1)),0);
-        if (markedBefore + weeks > BOX_COUNT) { overflow = true; return; }
+        if (markedBefore + weeks > BOX_COUNT) { overflow = true; abortReason = 'This payment would exceed the 51 contribution boxes for the current sheet.'; return; }
         const recordWeekly = Math.max(5, int(record.weekly_amount, weekly));
         actualPaid = weeks * recordWeekly;
         const symbol = getNextContributionSymbol(marks, markTimestamp);
@@ -443,7 +560,7 @@
         record.version = Math.max(0, int(record.version, 0)) + 1;
         return record;
       }, undefined, false);
-      if (!result.committed) throw new Error(overflow ? 'This payment would exceed the 51 contribution boxes for the current sheet.' : 'The contribution could not be saved. Refresh the record and try again.');
+      if (!result.committed) throw new Error(overflow ? abortReason : (abortReason || 'Firebase did not commit the contribution. Check your connection and administrator write permission, then refresh the record and try again.'));
 
       const memberKey = currentMember.firebaseKey;
       await fetchMemberRecords();
