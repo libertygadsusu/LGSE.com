@@ -11,6 +11,7 @@
   let nextMemberSequence = 0;
   let secondaryApp = null;
   let smsPreviewResolver = null;
+  let actionConfirmResolver = null;
   const BOX_COUNT = 51;
   const WEEK_SECONDS = 604800;
   const REGISTRATION_FEE = 10;
@@ -47,6 +48,36 @@
     window.scrollTo({top:0, behavior:'smooth'});
   }
   function hideGlobalMessage() { statusBox.classList.add('hidden'); }
+  function confirmAction(title, message, confirmLabel = 'Confirm') {
+    return new Promise(resolve => {
+      if (actionConfirmResolver) {
+        const previous = actionConfirmResolver;
+        actionConfirmResolver = null;
+        if ($('actionConfirmDialog').open) $('actionConfirmDialog').close();
+        previous(false);
+      }
+      actionConfirmResolver = resolve;
+      $('actionConfirmTitle').textContent = title || 'Confirm this action';
+      $('actionConfirmMessage').textContent = message || 'Please review the details before continuing.';
+      $('actionConfirmProceed').textContent = confirmLabel;
+      $('actionConfirmDialog').showModal();
+    });
+  }
+  function finishActionConfirmation(accepted) {
+    if ($('actionConfirmDialog').open) $('actionConfirmDialog').close();
+    const resolve = actionConfirmResolver;
+    actionConfirmResolver = null;
+    if (resolve) resolve(!!accepted);
+  }
+  function fillAdminProfileForm() {
+    if (!currentAdmin) return;
+    $('profileName').value = currentAdmin.name || '';
+    $('profileEmail').value = currentAdmin.email || '';
+    $('profileCurrentPassword').value = '';
+    $('profileNewPassword').value = '';
+    $('profileConfirmPassword').value = '';
+    clearFeedback('profileFormMsg');
+  }
   function showPage(name) {
     document.querySelectorAll('.admin-page').forEach(page => page.classList.toggle('hidden', page.id !== 'page-' + name));
     document.querySelectorAll('.admin-nav button').forEach(button => button.classList.toggle('active', button.dataset.page === name));
@@ -54,6 +85,7 @@
     window.scrollTo({top:0, behavior:'smooth'});
     if (name === 'sms') { updateSmsRecipientCount(); loadSmsHistory(); }
     if (name === 'admins') loadAdmins();
+    if (name === 'profile') fillAdminProfileForm();
     if (name === 'collectors') renderCollectorsReport();
     if (name === 'advances') renderAdvancesPage();
   }
@@ -100,11 +132,63 @@
     }
     return { uid:user.uid, email:user.email || profile.email || '', name:profile.name || user.displayName || user.email || 'Admin', profile };
   }
+  async function saveAdminProfile(event) {
+    event.preventDefault();
+    clearFeedback('profileFormMsg');
+    const button = $('saveProfileBtn');
+    button.disabled = true;
+    try {
+      const user = auth && auth.currentUser;
+      if (!user || !currentAdmin) throw new Error('Your administrator session has expired. Sign in again.');
+      const name = $('profileName').value.trim();
+      const email = $('profileEmail').value.trim().toLowerCase();
+      const currentPassword = $('profileCurrentPassword').value;
+      const newPassword = $('profileNewPassword').value;
+      const confirmPassword = $('profileConfirmPassword').value;
+      if (name.length < 2) throw new Error('Enter your full name.');
+      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Enter a valid email address.');
+      if (newPassword && newPassword.length < 8) throw new Error('Use a new password with at least 8 characters.');
+      if (newPassword !== confirmPassword) throw new Error('The new passwords do not match.');
+      const emailChanged = email !== String(user.email || '').toLowerCase();
+      const passwordChanged = !!newPassword;
+      if ((emailChanged || passwordChanged) && !currentPassword) throw new Error('Enter your current password to change your email or password.');
+      if (emailChanged || passwordChanged) {
+        const details = [];
+        if (emailChanged) details.push('change your sign-in email to ' + email);
+        if (passwordChanged) details.push('change your sign-in password');
+        const approved = await confirmAction('Confirm account security changes', 'You are about to ' + details.join(' and ') + '. You will use the updated sign-in details next time. Continue?', 'Save account changes');
+        if (!approved) return;
+        const credential = firebase.auth.EmailAuthProvider.credential(user.email, currentPassword);
+        await user.reauthenticateWithCredential(credential);
+      }
+      if (passwordChanged) await user.updatePassword(newPassword);
+      if (emailChanged) await user.updateEmail(email);
+      await user.updateProfile({ displayName: name });
+      await db.ref('users/' + user.uid).update({ name, email: user.email || email, updated_at: Date.now() });
+      currentAdmin.name = name;
+      currentAdmin.email = user.email || email;
+      currentAdmin.profile = { ...(currentAdmin.profile || {}), name, email: user.email || email };
+      $('sessionWho').textContent = name;
+      $('welcomeName').textContent = name.split(/\s+/)[0];
+      $('profileEmail').value = currentAdmin.email;
+      $('profileCurrentPassword').value = '';
+      $('profileNewPassword').value = '';
+      $('profileConfirmPassword').value = '';
+      setFeedback('profileFormMsg', 'Your administrator profile has been updated successfully.' + (passwordChanged ? ' Your new password is now active.' : ''), 'ok');
+      await loadAdmins();
+    } catch (error) {
+      setFeedback('profileFormMsg', friendlyAuthError(error), 'error');
+    } finally {
+      button.disabled = false;
+    }
+  }
+
   async function startWorkspace(user) {
     try {
       currentAdmin = await fetchAdminProfile(user);
       $('authview').classList.add('hidden'); $('adminApp').classList.remove('hidden'); $('sessionPill').classList.remove('hidden');
       $('sessionWho').textContent = currentAdmin.name; $('welcomeName').textContent = currentAdmin.name.split(/\s+/)[0];
+      fillAdminProfileForm();
       await fetchMemberRecords();
       await loadAdmins();
       showPage('overview');
@@ -149,6 +233,13 @@
   document.querySelectorAll('.admin-nav button').forEach(button => button.addEventListener('click', () => showPage(button.dataset.page)));
   document.querySelectorAll('[data-go]').forEach(button => button.addEventListener('click', () => showPage(button.dataset.go)));
   $('weekCyclesBtn').addEventListener('click', openCycleManager);
+  $('actionConfirmCancel').addEventListener('click', () => finishActionConfirmation(false));
+  $('actionConfirmProceed').addEventListener('click', () => finishActionConfirmation(true));
+  $('actionConfirmDialog').addEventListener('cancel', event => { event.preventDefault(); finishActionConfirmation(false); });
+  $('markResultClose').addEventListener('click', () => $('markResultDialog').close());
+  $('markResultBackToMembers').addEventListener('click', () => { $('markResultDialog').close(); showPage('members'); });
+  $('profileForm').addEventListener('submit', saveAdminProfile);
+  $('resetProfileBtn').addEventListener('click', fillAdminProfileForm);
   $('closeCycleManager').addEventListener('click', () => $('cycleManagerDialog').close());
   $('cycleMonthSelect').addEventListener('change', renderCycleManager);
   $('showUnusedCycleMonths').addEventListener('change', () => {
@@ -332,7 +423,7 @@
       if (!existing.length) throw new Error('There is no contribution marking to undo.');
       const last = existing[existing.length - 1] || {};
       const confirmText = 'Undo the last marking for ' + member.name + '?\n\n' + int(last.count, 1) + ' box(es) · ' + money(last.paid) + '.\n\nThis will remove the latest payment entry. No SMS will be sent.';
-      if (!window.confirm(confirmText)) return;
+      if (!await confirmAction('Undo last contribution', confirmText, 'Undo marking')) return;
       $('detailUndoBtn').disabled = true;
       let removed = null;
       const updated = await transactMemberSafely(member, record => {
@@ -400,6 +491,8 @@
       if (!MONTHS.includes(cycle)) throw new Error('Choose a valid contribution cycle.');
       if (!registrationDate) throw new Error('Enter registration date as DD/MM/YYYY.');
       if (registrationDate > todayLocalDate()) throw new Error('Registration date cannot be later than today.');
+      const editApproved = await confirmAction('Confirm member profile changes', 'Save these profile changes for ' + member.name + '? New name: ' + name + '. Weekly contribution: ' + money(weekly) + '. Cycle: ' + monthLabel(cycle) + '. Registration date: ' + formatDateForDisplay(registrationDate) + '.', 'Save member changes');
+      if (!editApproved) return;
       const oldDetails = member.registration_details && typeof member.registration_details === 'object' ? member.registration_details : {};
       const oldDate = parseDisplayDateToISO(String(oldDetails.registration_date || (member.registration_official && member.registration_official.approval_date) || ''));
       const newDateTimestamp = dateStringToUnixMidday(registrationDate);
@@ -886,6 +979,13 @@
       if (dateInput && !dateText) throw new Error('Enter the payment date as DD/MM/YYYY, for example 30/12/2026.');
       if (dateText && dateText > todayLocalDate()) throw new Error('The payment date cannot be later than today.');
       const markTimestamp = dateText ? dateStringToUnixMidday(dateText) : Math.floor(Date.now() / 1000);
+      const markDisplayDate = dateText ? formatDateForDisplay(dateText) : todayDisplay();
+      const markConfirmed = await confirmAction(
+        'Confirm contribution marking',
+        'Member: ' + currentMember.name + ' (ID ' + currentMember.id + ')\nBoxes: ' + weeks + '\nFull contribution: ' + money(expectedFullAmount) + '\nMoMo received: ' + money(momoAmountInput) + '\nPhysical cash: ' + money(expectedFullAmount - momoAmountInput) + '\nPayment date: ' + markDisplayDate + '\n\nSave this contribution to the member record?',
+        'Save contribution'
+      );
+      if (!markConfirmed) return;
       const now = Math.floor(Date.now() / 1000);
       const ref = await getCanonicalMemberRef(currentMember);
       const beforeSnapshot = await ref.once('value');
@@ -996,6 +1096,8 @@
         }
       }
       setFeedback('markFormMsg', completion, feedbackKind);
+      $('markResultSummary').textContent = completion;
+      $('markResultDialog').showModal();
     } catch (error) {
       setFeedback('markFormMsg', error.message || 'Could not save contribution.', 'error');
     } finally {
@@ -1111,7 +1213,7 @@
       if (recipients.length > 100) throw new Error('This message has more than 100 unique recipients. Send to one cycle at a time.');
       if (!message) throw new Error('Write a message before sending.');
       if (!$('smsConfirm').checked) throw new Error('Confirm that you have checked the recipients and message.');
-      const confirmed = window.confirm('Send this SMS to ' + recipients.length + ' recipient(s)? Arkesel charges may apply.');
+      const confirmed = await confirmAction('Confirm SMS delivery', 'Send this SMS to ' + recipients.length + ' recipient(s)? Arkesel charges may apply. Please make sure the message and audience are correct.', 'Send SMS');
       if (!confirmed) return;
       const data = await sendSmsRequest(recipients, message);
       setFeedback('smsFormMsg', 'SMS request accepted by Arkesel for ' + (data.recipientCount || recipients.length) + ' recipient(s).' + (data.sandbox ? ' Sandbox test mode is ON; no live handset delivery is expected.' : ' Check the Arkesel delivery report for final delivery status.'));
@@ -1541,6 +1643,8 @@
       const guarantorSavings = guarantors.reduce((sum, guarantor) => sum + guarantor.expected, 0);
       if (amount > ownExpected && guarantors.length === 0) throw new Error('An advance above ' + money(ownExpected) + ' requires at least one guarantor.');
       if (amount > ownExpected + guarantorSavings) throw new Error('The selected guarantors do not provide enough security. Add a guarantor or reduce the amount.');
+      const guarantorNames = guarantors.length ? ' Guarantors: ' + guarantors.map(item => item.name + ' (ID ' + item.id + ')').join(', ') + '.' : '';
+      if (!await confirmAction('Confirm member advance', 'Issue ' + money(amount) + ' to ' + member.name + ' (ID ' + member.id + ')?' + guarantorNames + ' This will create a new outstanding advance record.', 'Issue advance')) return;
       const now = Math.floor(Date.now() / 1000);
       const newLoan = {
         amount,
@@ -1583,6 +1687,7 @@
       const outstanding = loanBalance(loanSource);
       if (!Number.isFinite(payment) || payment <= 0) throw new Error('Enter a repayment greater than zero.');
       if (payment > outstanding + 0.000001) throw new Error('Repayment cannot be greater than the outstanding balance of ' + money(outstanding) + '.');
+      if (!await confirmAction('Confirm advance repayment', 'Record a repayment of ' + money(payment) + ' from ' + member.name + '? Current outstanding principal: ' + money(outstanding) + '.', 'Record repayment')) return;
       const now = Math.floor(Date.now() / 1000);
       const todayIso = todayLocalDate();
       const updated = await transactAdvanceRecord(member, record => {
@@ -1670,6 +1775,7 @@
       if (outstanding <= 0.01 || amount <= 0) throw new Error('There is no service charge to record for this advance.');
       const priorEntry = loanInterestWeeks(sourceLoan).find(item => item && int(item.week, -1) === currentWeek);
       if (priorEntry && priorEntry.paid === true) throw new Error('The service charge for this cycle week has already been recorded.');
+      if (!await confirmAction('Confirm weekly service charge', 'Record the 0.5% service charge of ' + money(amount) + ' for ' + member.name + ' in cycle Week ' + currentWeek + '? This does not reduce the outstanding principal.', 'Record service charge')) return;
       const updated = await transactAdvanceRecord(member, record => {
         const loans = Array.isArray(record.loans) ? record.loans.slice() : (record.loans && typeof record.loans === 'object' ? Object.values(record.loans) : []);
         const loan = loans[index];
@@ -1752,6 +1858,8 @@
       if (name.length < 2) throw new Error('Enter the staff member’s full name.');
       if (password.length < 8) throw new Error('Use a password with at least 8 characters.');
       if (password !== confirm) throw new Error('The two passwords do not match.');
+      const createApproved = await confirmAction('Confirm new admin account', 'Create administrator access for ' + name + ' (' + email + ')? This person will be able to sign in to the LGSE admin workspace.', 'Create admin account');
+      if (!createApproved) return;
       if (!secondaryApp) secondaryApp = firebase.apps.find(existing => existing.name === 'LGSEAdminProvisioner') || firebase.initializeApp(config,'LGSEAdminProvisioner');
       provisionAuth = secondaryApp.auth();
       const credential = await provisionAuth.createUserWithEmailAndPassword(email,password); newUser = credential.user;

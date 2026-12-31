@@ -70,6 +70,7 @@
       <button data-page="collectors">Collectors report</button>
       <button data-page="sms">SMS centre</button>
       <button data-page="admins">Admin accounts</button>
+      <button data-page="profile">My profile</button>
     </nav>
     <div id="globalStatus" class="global-status hidden" role="status"></div>
 
@@ -216,6 +217,22 @@
       </article><aside class="sms-aside"><article class="panel-card"><div class="eyebrow">BEFORE YOU SEND</div><h3>Member-first communication</h3><ul class="sms-guidance"><li>Confirm phone numbers are correct.</li><li>Use clear language and avoid sharing sensitive account details.</li><li>Only send messages that members should receive.</li><li>SMS charges are based on Arkesel usage.</li></ul><div class="sms-security-note"><b>Protected API access</b><span>The Arkesel API key stays on the server. It is never stored in this website's JavaScript.</span></div></article><article class="panel-card"><div class="eyebrow">RECENT ACTIVITY</div><h3>SMS history</h3><div id="smsHistory" class="sms-history"><span class="muted-note">No messages loaded yet.</span></div></article></aside></div>
     </section>
 
+    <section class="admin-page hidden" id="page-profile">
+      <div class="section-heading"><div><div class="eyebrow">ACCOUNT SECURITY</div><h2>My profile</h2><p>Update your administrator details and protect your sign-in.</p></div></div>
+      <div class="form-layout"><article class="panel-card form-panel"><div class="panel-heading"><div><div class="eyebrow">PERSONAL DETAILS</div><h3>Administrator profile</h3></div><span class="role-tag">ADMIN</span></div>
+        <form id="profileForm" class="admin-form two-col-form" autocomplete="off">
+          <div class="form-field span-two"><label for="profileName">Full name</label><input id="profileName" type="text" maxlength="80" required autocomplete="name"></div>
+          <div class="form-field span-two"><label for="profileEmail">Email address</label><input id="profileEmail" type="email" required autocomplete="email"></div>
+          <div class="profile-security-note span-two"><b>Sign-in verification</b><span>Your current password is required when changing your email or password. A password is never saved in the member database.</span></div>
+          <div class="form-field span-two"><label for="profileCurrentPassword">Current password <span class="optional-label">Required for email/password changes</span></label><input id="profileCurrentPassword" type="password" autocomplete="current-password" placeholder="Enter current password when needed"></div>
+          <div class="form-field"><label for="profileNewPassword">New password <span class="optional-label">Optional</span></label><input id="profileNewPassword" type="password" minlength="8" autocomplete="new-password" placeholder="At least 8 characters"></div>
+          <div class="form-field"><label for="profileConfirmPassword">Confirm new password</label><input id="profileConfirmPassword" type="password" minlength="8" autocomplete="new-password" placeholder="Enter the new password again"></div>
+          <div class="form-actions span-two"><button class="admin-primary" id="saveProfileBtn" type="submit">Save profile changes</button><button class="admin-quiet" id="resetProfileBtn" type="button">Reset form</button></div>
+          <div id="profileFormMsg" class="form-feedback span-two hidden" role="status"></div>
+        </form>
+      </article><aside class="side-note"><span class="side-note-icon">♙</span><h3>Keep your access up to date.</h3><p>Use a personal email address and a strong password that you do not share with other staff.</p><div class="security-callout">Changing your password updates Firebase Authentication. LGSE stores only your public administrator profile details, never your password.</div></aside></div>
+    </section>
+
     <section class="admin-page hidden" id="page-admins">
       <div class="section-heading"><div><div class="eyebrow">STAFF ACCESS</div><h2>Admin accounts</h2><p>Only an existing administrator can create another administrator account.</p></div></div>
       <div class="form-layout"><article class="panel-card form-panel"><div class="panel-heading"><div><div class="eyebrow">AUTHORIZED STAFF</div><h3>Register an administrator</h3></div></div>
@@ -232,6 +249,31 @@
     </section>
   </section>
 </main>
+<dialog id="markResultDialog" class="registration-result-dialog" aria-labelledby="markResultTitle">
+  <div class="registration-result-content">
+    <div class="registration-result-mark" aria-hidden="true">✓</div>
+    <div class="eyebrow">CONTRIBUTION RECORDED</div>
+    <h2 id="markResultTitle">Payment saved successfully</h2>
+    <p id="markResultSummary" class="registration-result-summary">The contribution has been saved to the member record.</p>
+    <p class="muted-note">What would you like to do next?</p>
+    <div class="registration-result-actions">
+      <button class="admin-primary" id="markResultBackToMembers" type="button">Back to all members</button>
+      <button class="admin-quiet" id="markResultClose" type="button">Close and stay here</button>
+    </div>
+  </div>
+</dialog>
+<dialog id="actionConfirmDialog" class="action-confirm-dialog" aria-labelledby="actionConfirmTitle">
+  <div class="action-confirm-content">
+    <div class="action-confirm-mark" aria-hidden="true">!</div>
+    <div class="eyebrow">PLEASE CONFIRM</div>
+    <h2 id="actionConfirmTitle">Confirm this action</h2>
+    <p id="actionConfirmMessage">Please review the details before continuing.</p>
+    <div class="action-confirm-actions">
+      <button class="admin-quiet" id="actionConfirmCancel" type="button">Cancel</button>
+      <button class="admin-primary" id="actionConfirmProceed" type="button">Confirm</button>
+    </div>
+  </div>
+</dialog>
 <dialog id="registrationResultDialog" class="registration-result-dialog" aria-labelledby="registrationResultTitle">
   <div class="registration-result-content">
     <div class="registration-result-mark" aria-hidden="true">✓</div>

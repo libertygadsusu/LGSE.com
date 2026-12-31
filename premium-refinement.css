@@ -550,3 +550,41 @@ footer a { color: #315c49 !important; }
   .group-member-id-row { grid-template-columns:minmax(0,1fr) auto; }
   .registration-result-content { padding: 20px; }
 }
+
+/* Administrator self-service profile */
+.profile-security-note {
+  display:flex;
+  flex-direction:column;
+  gap:5px;
+  padding:14px 16px;
+  border:1px solid rgba(91,135,102,.22);
+  border-radius:13px;
+  background:linear-gradient(135deg,rgba(198,179,132,.13),rgba(83,131,102,.08));
+}
+.profile-security-note b { color:#34513f; font-size:.82rem; }
+.profile-security-note span { color:#6c7d70; font-size:.76rem; line-height:1.55; }
+#page-profile .form-actions { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+#page-profile .role-tag { align-self:center; }
+
+/* Consistent confirmation dialogs for sensitive financial/account actions */
+.action-confirm-dialog {
+  width:min(520px,calc(100% - 28px));
+  max-width:520px;
+  padding:0;
+  border:1px solid #d8c9a8;
+  border-radius:22px;
+  color:#354d3d;
+  background:linear-gradient(155deg,#fffaf1,#eee9dd);
+  box-shadow:0 28px 95px rgba(28,44,34,.32);
+}
+.action-confirm-dialog::backdrop { background:rgba(20,42,33,.6); backdrop-filter:blur(5px); }
+.action-confirm-content { display:grid; justify-items:center; gap:12px; padding:clamp(22px,4vw,32px); text-align:center; }
+.action-confirm-mark { display:grid; place-items:center; width:52px; height:52px; border:1px solid rgba(183,137,57,.25); border-radius:50%; color:#805d22; background:#f5ebd4; font-size:1.65rem; font-weight:900; }
+.action-confirm-content h2 { margin:0; color:#294638; font-family:var(--serif); font-size:1.55rem; }
+.action-confirm-content p { margin:0; color:#607267; line-height:1.65; white-space:pre-line; }
+.action-confirm-actions { display:flex; width:100%; justify-content:flex-end; gap:10px; margin-top:8px; }
+.action-confirm-actions button { min-height:46px; }
+@media(max-width:520px) {
+  .action-confirm-actions { flex-direction:column-reverse; }
+  .action-confirm-actions button { width:100%; }
+}
