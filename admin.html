@@ -113,6 +113,11 @@
       <div class="form-layout"><article class="panel-card form-panel"><form id="memberForm" class="admin-form two-col-form">
         <div class="form-field"><label for="newMemberId">Member ID</label><input id="newMemberId" readonly value="Assigned automatically"></div>
         <div class="form-field"><label for="newCycle">Savings cycle</label><select id="newCycle"><option value="december">December</option></select></div>
+        <div class="form-field span-two checkbox-field form-checkbox group-card-toggle"><label for="newGroupCardCheck"><input id="newGroupCardCheck" type="checkbox"> Create a Group Card (combine multiple member IDs)</label><small class="muted-note">Use one member profile and contribution sheet for several linked ID numbers.</small></div>
+        <div id="newGroupCardFields" class="group-card-fields span-two hidden">
+          <div class="form-field"><label for="newGroupId">Group ID</label><input id="newGroupId" type="text" readonly placeholder="Generated when enabled"><small class="muted-note">Automatically assigned from the primary member ID.</small></div>
+          <div class="form-field group-id-entry"><label>Additional member ID numbers</label><div id="groupMemberIdRows" class="group-member-id-rows"></div><button class="admin-quiet compact-action" id="addGroupMemberIdBtn" type="button">＋ Add ID number</button><small class="muted-note">Add at least one extra ID. All linked IDs open the same group card.</small></div>
+        </div>
         <div class="form-field"><label for="newRegistrationDate">Registration date</label><input id="newRegistrationDate" type="text" inputmode="text" autocomplete="off" placeholder="DD/MM/YYYY" maxlength="10" pattern="[0-9]{2}/[0-9]{2}/[0-9]{4}" aria-describedby="registrationDateHelp" required><small id="registrationDateHelp" class="muted-note">Use day/month/year, for example 30/12/2026.</small></div>
         <div class="form-field"><label for="newWeeklyAmount">Weekly contribution (GH₵)</label><input id="newWeeklyAmount" type="number" min="5" step="1" value="5" required></div>
         <div class="form-field span-two"><label for="newMemberName">Full name</label><input id="newMemberName" type="text" placeholder="Enter member's full name" required maxlength="90"></div>
@@ -227,6 +232,19 @@
     </section>
   </section>
 </main>
+<dialog id="registrationResultDialog" class="registration-result-dialog" aria-labelledby="registrationResultTitle">
+  <div class="registration-result-content">
+    <div class="registration-result-mark" aria-hidden="true">✓</div>
+    <div class="eyebrow">REGISTRATION SAVED</div>
+    <h2 id="registrationResultTitle">Member registered successfully</h2>
+    <p id="registrationResultSummary" class="registration-result-summary">The member record has been saved.</p>
+    <p class="muted-note">What would you like to do next?</p>
+    <div class="registration-result-actions">
+      <button class="admin-primary" id="registrationResultCreateAnother" type="button">Create another registration</button>
+      <button class="admin-quiet" id="registrationResultClose" type="button">Close registration</button>
+    </div>
+  </div>
+</dialog>
 <dialog id="editMemberDialog" class="member-edit-dialog" aria-labelledby="editMemberTitle">
   <form id="editMemberForm" class="member-edit-content" method="dialog">
     <div class="eyebrow">MEMBER RECORD</div>

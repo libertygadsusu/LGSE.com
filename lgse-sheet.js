@@ -97,7 +97,11 @@ function lgseRenderSheet(m) {
 
   lgse$('m-name').textContent = m.name;
   lgse$('m-cycle').textContent = (m.cycle || 'december').toUpperCase() + ' CYCLE';
-  lgse$('m-id').textContent = 'ID ' + m.id;
+  const groupMemberIds = Array.isArray(m.group_member_ids) ? m.group_member_ids : [];
+  const allGroupIds = [m.id, ...groupMemberIds].filter(Boolean).join(', ');
+  lgse$('m-id').textContent = m.group_id
+    ? 'Group ' + m.group_id + ' · Member IDs ' + allGroupIds
+    : 'ID ' + m.id;
   lgse$('m-phone').textContent = '\u00B7 ' + (m.phone || '');
   lgse$('wamt').textContent = String(m.weekly_amount);
 

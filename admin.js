@@ -6,6 +6,7 @@
   const statusBox = $('globalStatus');
   let app, auth, db, currentAdmin = null, currentMember = null;
   let members = [], memberByKey = new Map(), admins = [];
+  let registrationSaved = false;
   let cycleSettings = {};
   let nextMemberSequence = 0;
   let secondaryApp = null;
@@ -58,7 +59,9 @@
   }
   function mapMember(key, raw) {
     const record = raw && typeof raw === 'object' ? raw : {};
-    return { ...record, firebaseKey: String(key), id: String(record.id || key), name: String(record.name || ''), phone: String(record.phone || ''), cycle: String(record.cycle || 'january').toLowerCase(), weekly_amount: Math.max(5, int(record.weekly_amount, 5)), marks: marksArray(record.marks), loans: Array.isArray(record.loans) ? record.loans.filter(Boolean) : (record.loans && typeof record.loans === 'object' ? Object.values(record.loans).filter(Boolean) : []) };
+    const rawGroupIds = record.group_member_ids;
+    const groupMemberIds = Array.isArray(rawGroupIds) ? rawGroupIds : (rawGroupIds && typeof rawGroupIds === 'object' ? Object.values(rawGroupIds) : []);
+    return { ...record, firebaseKey: String(key), id: String(record.id || key), group_id: String(record.group_id || ''), group_member_ids: groupMemberIds.map(value => String(value).trim()).filter(Boolean), name: String(record.name || ''), phone: String(record.phone || ''), cycle: String(record.cycle || 'january').toLowerCase(), weekly_amount: Math.max(5, int(record.weekly_amount, 5)), marks: marksArray(record.marks), loans: Array.isArray(record.loans) ? record.loans.filter(Boolean) : (record.loans && typeof record.loans === 'object' ? Object.values(record.loans).filter(Boolean) : []) };
   }
 
   async function ensureFirebase() {
@@ -202,7 +205,9 @@
     if (!recent.length) { container.innerHTML = '<span class="muted-note">No member records yet.</span>'; return; }
     for (const member of recent) {
       const row = document.createElement('div'); row.className = 'recent-item';
-      row.innerHTML = '<span class="mini-avatar">' + esc(initials(member.name)) + '</span><span><b>' + esc(member.name) + '</b><small>ID ' + esc(member.id) + ' · ' + esc(member.cycle) + ' cycle</small></span>';
+      const memberIds = [member.id, ...(member.group_member_ids || [])].join(', ');
+      const groupLabel = member.group_id ? 'Group ' + member.group_id + ' · IDs ' + memberIds : 'ID ' + member.id;
+      row.innerHTML = '<span class="mini-avatar">' + esc(initials(member.name)) + '</span><span><b>' + esc(member.name) + '</b><small>' + esc(groupLabel) + ' · ' + esc(member.cycle) + ' cycle</small></span>';
       container.appendChild(row);
     }
   }
@@ -215,7 +220,8 @@
     const matches = members.filter(member => {
       // ID search is exact by design: entering 12 returns member ID 12,
       // not IDs 12, 112, 120, etc. Name and phone remain partial matches.
-      const idMatch = !idQuery || String(member.id || '').trim().toLowerCase() === idQuery;
+      const allMemberIds = [String(member.id || ''), ...(member.group_member_ids || []).map(value => String(value)), String(member.group_id || '')].map(value => value.trim().toLowerCase());
+      const idMatch = !idQuery || allMemberIds.includes(idQuery);
       const nameMatch = !nameQuery || String(member.name || '').toLowerCase().includes(nameQuery);
       const registrationDetails = member.registration_details && typeof member.registration_details === 'object' ? member.registration_details : {};
       const phoneValues = [member.phone, member.whatsapp_number, registrationDetails.whatsapp_number]
@@ -232,7 +238,9 @@
     $('memberEmpty').classList.toggle('hidden', matches.length !== 0);
     for (const member of matches) {
       const card = document.createElement('button'); card.type = 'button'; card.className = 'member-card';
-      card.innerHTML = '<span class="mini-avatar">' + esc(initials(member.name)) + '</span><span class="member-card-info"><b>' + esc(member.name) + '</b><small>ID ' + esc(member.id) + ' · ' + esc(member.phone || 'No phone') + '</small></span><span class="member-total">' + esc(money(totalSaved(member))) + '<small>' + totalBoxes(member) + ' boxes</small></span>';
+      const memberIds = [member.id, ...(member.group_member_ids || [])].join(', ');
+      const identityLine = member.group_id ? 'Group ' + member.group_id + ' · IDs ' + memberIds : 'ID ' + member.id;
+      card.innerHTML = '<span class="mini-avatar">' + esc(initials(member.name)) + '</span><span class="member-card-info"><b>' + esc(member.name) + '</b><small>' + esc(identityLine) + ' · ' + esc(member.phone || 'No phone') + '</small></span><span class="member-total">' + esc(money(totalSaved(member))) + '<small>' + totalBoxes(member) + ' boxes</small></span>';
       card.addEventListener('click', () => openMember(member)); $('memberDirectory').appendChild(card);
     }
   }
@@ -430,9 +438,10 @@
 
 
   function updateMemberIdPreview() {
-    const highest = members.reduce((max,member) => Math.max(max, int(member.id,0)),0);
+    const highest = members.reduce((max,member) => Math.max(max, int(member.id,0), ...(member.group_member_ids || []).map(value => int(value,0))),0);
     const fromSequence = nextMemberSequence > 0 ? nextMemberSequence - 1 : 0;
     $('newMemberId').value = String(Math.max(highest + 1, fromSequence));
+    if ($('newGroupCardCheck').checked) $('newGroupId').value = 'GRP-' + $('newMemberId').value;
   }
   function todayLocalDate() {
     const now = new Date();
@@ -523,8 +532,35 @@
     const markedBefore = (existingMarks || []).reduce((sum, mark) => sum + Math.max(1, int(mark.count, 1)), 0);
     return currentCycleWeek(cycle) - markedBefore >= 6;
   }
+  function addGroupMemberIdRow(value = '') {
+    const rows = $('groupMemberIdRows');
+    const row = document.createElement('div');
+    row.className = 'group-member-id-row';
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.maxLength = 32;
+    input.autocomplete = 'off';
+    input.placeholder = 'Enter another member ID';
+    input.value = value;
+    input.setAttribute('aria-label', 'Additional member ID');
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'admin-quiet compact-action';
+    remove.textContent = 'Remove';
+    remove.addEventListener('click', () => row.remove());
+    row.append(input, remove);
+    rows.appendChild(row);
+    input.focus();
+  }
+  function getGroupMemberIdsFromForm() {
+    return [...$('groupMemberIdRows').querySelectorAll('input')].map(input => input.value.trim());
+  }
   function resetRegistrationForm() {
     $('memberForm').reset();
+    registrationSaved = false;
+    $('newGroupCardFields').classList.add('hidden');
+    $('newGroupId').value = '';
+    $('groupMemberIdRows').innerHTML = '';
     $('newWeeklyAmount').value = '5';
     $('newRegistrationFee').value = String(REGISTRATION_FEE);
     $('newRegistrationDate').value = formatDateForDisplay(todayLocalDate());
@@ -536,6 +572,7 @@
     $('skipMemberPhoneBtn').textContent = 'Skip phone number';
     $('skipMemberPhoneBtn').setAttribute('aria-pressed', 'false');
     updateFirstContributionHint();
+    updateMemberIdPreview();
   }
   function updateFirstContributionHint() {
     const weekly = Math.max(5, int($('newWeeklyAmount').value, 5));
@@ -566,11 +603,37 @@
     $('skipMemberPhoneBtn').textContent = skipping ? 'Add phone number' : 'Skip phone number';
     $('skipMemberPhoneBtn').setAttribute('aria-pressed', skipping ? 'true' : 'false');
   });
+  $('newGroupCardCheck').addEventListener('change', () => {
+    const enabled = $('newGroupCardCheck').checked;
+    $('newGroupCardFields').classList.toggle('hidden', !enabled);
+    $('newGroupId').value = enabled ? 'GRP-' + $('newMemberId').value : '';
+    if (!enabled) $('groupMemberIdRows').innerHTML = '';
+  });
+  $('addGroupMemberIdBtn').addEventListener('click', () => addGroupMemberIdRow());
+  $('registrationResultCreateAnother').addEventListener('click', () => {
+    $('registrationResultDialog').close();
+    registrationSaved = false;
+    resetRegistrationForm();
+    $('createMemberBtn').disabled = false;
+    $('createMemberBtn').textContent = 'Save member record';
+    clearFeedback('memberFormMsg');
+    $('newMemberName').focus();
+    window.scrollTo({top:0, behavior:'smooth'});
+  });
+  $('registrationResultClose').addEventListener('click', () => {
+    $('registrationResultDialog').close();
+    resetRegistrationForm();
+    registrationSaved = false;
+    showPage('members');
+  });
+  $('registrationResultDialog').addEventListener('cancel', event => event.preventDefault());
   $('newWeeklyAmount').addEventListener('input', updateFirstContributionHint);
   $('newFirstContribution').addEventListener('input', updateFirstContributionHint);
 
   $('memberForm').addEventListener('submit', async event => {
-    event.preventDefault(); clearFeedback('memberFormMsg'); $('createMemberBtn').disabled = true;
+    event.preventDefault();
+    if (registrationSaved) return;
+    clearFeedback('memberFormMsg'); $('createMemberBtn').disabled = true;
     try {
       const name = $('newMemberName').value.trim();
       const phoneSkipped = $('skipMemberPhoneBtn').dataset.skipped === 'true';
@@ -593,12 +656,29 @@
       if (firstContribution > 0 && firstContribution % weekly !== 0) throw new Error('First contribution must be GH₵0 or an exact multiple of the agreed weekly contribution (GH₵' + weekly + ').');
       if (firstContribution / weekly > BOX_COUNT) throw new Error('The first contribution cannot mark more than 51 boxes.');
 
-      const highest = members.reduce((max,member) => Math.max(max, int(member.id,0)),0);
+      const isGroupCard = $('newGroupCardCheck').checked;
+      const additionalGroupIds = isGroupCard ? getGroupMemberIdsFromForm() : [];
+      if (isGroupCard && additionalGroupIds.length === 0) throw new Error('Add at least one additional ID number, or turn off Group Card.');
+      if (isGroupCard && additionalGroupIds.some(value => !value)) throw new Error('Complete every additional ID field or remove the empty row.');
+      const idPattern = /^[A-Za-z0-9_-]{1,32}$/;
+      const usedIds = new Set(members.flatMap(member => [String(member.id || ''), String(member.group_id || ''), ...(member.group_member_ids || []).map(value => String(value))]).map(value => value.trim().toLowerCase()).filter(Boolean));
+      const groupIdSet = new Set();
+      for (const groupMemberId of additionalGroupIds) {
+        const normalizedId = groupMemberId.toLowerCase();
+        if (!idPattern.test(groupMemberId)) throw new Error('Each additional ID must use 1–32 letters, numbers, hyphens or underscores.');
+        if (usedIds.has(normalizedId) || groupIdSet.has(normalizedId)) throw new Error('Member ID ' + groupMemberId + ' is already used or has been entered more than once.');
+        groupIdSet.add(normalizedId);
+      }
+
+      const highest = members.reduce((max,member) => Math.max(max, int(member.id,0), ...(member.group_member_ids || []).map(value => int(value,0))),0);
       const sequenceRef = db.ref('settings/next_member_id');
       const sequenceResult = await sequenceRef.transaction(current => Math.max(int(current, highest + 1), highest + 1) + 1);
       if (!sequenceResult.committed) throw new Error('Could not allocate a new member ID. Refresh and try again.');
       const nextId = Number(sequenceResult.snapshot.val()) - 1;
       nextMemberSequence = Number(sequenceResult.snapshot.val());
+      if (groupIdSet.has(String(nextId).toLowerCase())) throw new Error('The new primary ID conflicts with an additional group ID. Remove that duplicate ID and try again.');
+      const groupId = isGroupCard ? 'GRP-' + nextId : '';
+      if (isGroupCard && (groupIdSet.has(groupId.toLowerCase()) || usedIds.has(groupId.toLowerCase()))) throw new Error('The generated Group ID is already in use or duplicates an entered member ID. Refresh the member list and try again.');
 
       const now = Math.floor(Date.now() / 1000);
       const registrationTimestamp = dateStringToUnixMidday(registrationDate);
@@ -620,6 +700,8 @@
       const registrationDetails = {
         registration_date: registrationDate,
         registration_number: String(nextId),
+        group_id: groupId,
+        group_member_ids: additionalGroupIds,
         registration_fee_amount: REGISTRATION_FEE,
         registration_fee_received: $('newRegistrationFeeReceived').checked,
         first_contribution_received: firstContribution,
@@ -631,6 +713,8 @@
       if (existingIdSnapshot.exists()) throw new Error('Member ID ' + nextId + ' already exists in Firebase. Refresh the member list and try again.');
       const record = {
         id: String(nextId),
+        group_id: groupId,
+        group_member_ids: additionalGroupIds,
         name,
         phone,
         cycle: $('newCycle').value,
@@ -650,17 +734,20 @@
         updated_by: currentAdmin.name
       };
       await newRef.set(record);
-      await fetchMemberRecords();
-      resetRegistrationForm();
+      registrationSaved = true;
+      let refreshWarning = '';
+      try { await fetchMemberRecords(); }
+      catch (refreshError) { refreshWarning = ' The record was saved, but the member list could not refresh: ' + refreshError.message; }
 
       let completion = 'Member ' + name + ' was registered successfully. Assigned member ID: ' + nextId + '.';
+      if (isGroupCard) completion += ' Group ID: ' + groupId + '. Linked IDs: ' + [String(nextId), ...additionalGroupIds].join(', ') + '.';
       let feedbackKind = 'ok';
       if (smsAction === 'none') {
         completion += ' No SMS was sent (Do not send SMS selected).';
       } else if (!phone) {
         completion += ' SMS was skipped because no phone number was provided.';
       } else {
-        const welcomeMessage = 'Dear ' + name + ', welcome to Liberty Gad Susu Enterprise. Your member ID is ' + nextId + '. Your agreed weekly contribution is GHS ' + weekly + '. Registration date: ' + formatDateForDisplay(registrationDate) + '. Thank you.';
+        const welcomeMessage = 'Dear ' + name + ', welcome to Liberty Gad Susu Enterprise. Your member ID is ' + nextId + (isGroupCard ? ' (Group ' + groupId + '; linked IDs: ' + [String(nextId), ...additionalGroupIds].join(', ') + ')' : '') + '. Your agreed weekly contribution is GHS ' + weekly + '. Registration date: ' + formatDateForDisplay(registrationDate) + '. Thank you.';
         try {
           const outcome = await runSmsAction(smsAction, phone, welcomeMessage, 'Member registration');
           if (outcome === 'cancelled') completion += ' SMS preview was cancelled; no SMS was sent.';
@@ -670,13 +757,21 @@
           feedbackKind = 'warn';
         }
       }
+      completion += refreshWarning;
       setFeedback('memberFormMsg', completion, feedbackKind);
       $('memberFormMsg').scrollIntoView({behavior:'smooth',block:'nearest'});
+      $('createMemberBtn').disabled = true;
+      $('createMemberBtn').textContent = 'Registration saved';
+      $('registrationResultSummary').textContent = completion;
+      $('registrationResultDialog').showModal();
     } catch (error) {
       setFeedback('memberFormMsg', error.message || 'Could not register member.', 'error');
     } finally {
-      $('createMemberBtn').disabled = false;
-      updateMemberIdPreview();
+      if (!registrationSaved) {
+        $('createMemberBtn').disabled = false;
+        $('createMemberBtn').textContent = 'Save member record';
+        updateMemberIdPreview();
+      }
     }
   });
 
@@ -976,7 +1071,11 @@
     const select = $('smsSingleMember'); const oldValue = select.value; select.innerHTML = '';
     const valid = members.filter(member => normalizePhone(member.phone));
     for (const member of valid) {
-      const option = document.createElement('option'); option.value = member.firebaseKey; option.textContent = member.name + ' · ID ' + member.id + ' · ' + member.phone; select.appendChild(option);
+      const option = document.createElement('option');
+      option.value = member.firebaseKey;
+      const identity = member.group_id ? 'Group ' + member.group_id + ' · IDs ' + [member.id, ...(member.group_member_ids || [])].join(', ') : 'ID ' + member.id;
+      option.textContent = member.name + ' · ' + identity + ' · ' + member.phone;
+      select.appendChild(option);
     }
     if (valid.some(member => member.firebaseKey === oldValue)) select.value = oldValue;
     else if (currentMember && valid.some(member => member.firebaseKey === currentMember.firebaseKey)) select.value = currentMember.firebaseKey;
@@ -1319,7 +1418,8 @@
       const {member, loan, index} = item;
       const isActive = activeLoan(loan);
       const tr = document.createElement('tr');
-      tr.innerHTML = '<td><b>' + esc(member.name) + '</b><small>ID ' + esc(member.id) + '</small></td>' +
+      const memberIdentity = member.group_id ? 'Group ' + member.group_id + ' · IDs ' + [member.id, ...(member.group_member_ids || [])].join(', ') : 'ID ' + member.id;
+      tr.innerHTML = '<td><b>' + esc(member.name) + '</b><small>' + esc(memberIdentity) + '</small></td>' +
         '<td>' + esc(dateToDMYFromTimestamp(int(loan.start_timestamp, 0))) + '</td>' +
         '<td>' + esc(money(loan.amount)) + '</td>' +
         '<td>' + esc(money(loanTotalPaid(loan))) + '</td>' +
@@ -1333,7 +1433,10 @@
   }
   function openAdvanceDialog(memberKey = '', selectedLoanIndex = -1) {
     const select = $('advanceMemberSelect');
-    select.innerHTML = members.map(member => '<option value="' + esc(member.firebaseKey) + '">' + esc(member.name) + ' · ID ' + esc(member.id) + '</option>').join('');
+    select.innerHTML = members.map(member => {
+      const identity = member.group_id ? 'Group ' + member.group_id + ' · IDs ' + [member.id, ...(member.group_member_ids || [])].join(', ') : 'ID ' + member.id;
+      return '<option value="' + esc(member.firebaseKey) + '">' + esc(member.name + ' · ' + identity) + '</option>';
+    }).join('');
     const chosen = members.find(member => member.firebaseKey === String(memberKey)) || (currentMember ? members.find(member => member.firebaseKey === currentMember.firebaseKey) : null) || members[0];
     if (!chosen) { globalMessage('Register a member before recording an advance.', 'warn'); return; }
     select.value = chosen.firebaseKey;

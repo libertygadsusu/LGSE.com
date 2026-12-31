@@ -351,11 +351,18 @@ function findMember(nameInput, idInput) {
   const wantName = lgseNormName(nameInput);
   const wantId = String(idInput).trim();
   if (!wantName || !wantId) return null;
-  return MEMBERS.find(m => lgseNormName(m.name) === wantName && String(m.id).trim() === wantId) || null;
+  return MEMBERS.find(m => {
+    if (lgseNormName(m.name) !== wantName) return false;
+    const ids = [m.id, m.group_id, ...(Array.isArray(m.group_member_ids) ? m.group_member_ids : [])];
+    return ids.some(value => String(value || '').trim() === wantId);
+  }) || null;
 }
 function findMemberById(id) {
   const wantId = String(id).trim();
-  return MEMBERS.find(m => String(m.id).trim() === wantId) || null;
+  return MEMBERS.find(m => {
+    const ids = [m.id, m.group_id, ...(Array.isArray(m.group_member_ids) ? m.group_member_ids : [])];
+    return ids.some(value => String(value || '').trim() === wantId);
+  }) || null;
 }
 
 function switchMode(which) {
@@ -413,7 +420,8 @@ function backToLogin() {
 /* ---- privacy-lock panel ---- */
 function renderLockPanel(m) {
   const panel = $('lockPanel');
-  $('lpMember').textContent = m.name + ' (ID ' + m.id + ')';
+  const memberIds = [m.id, ...(Array.isArray(m.group_member_ids) ? m.group_member_ids : [])].join(', ');
+  $('lpMember').textContent = m.name + (m.group_id ? ' (Group ' + m.group_id + ' · IDs ' + memberIds + ')' : ' (ID ' + m.id + ')');
   $('lpPhone').textContent = m.phone || '\u2014';
   if (currentLocked) {
     /* a member who already has a lock always sees their active status */

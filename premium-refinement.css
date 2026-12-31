@@ -493,3 +493,60 @@ footer a { color: #315c49 !important; }
   cursor:pointer;
 }
 #cycleMonthSelect:disabled { opacity:.72; cursor:not-allowed; }
+
+/* Group-card registration controls */
+.group-card-toggle {
+  align-items: flex-start !important;
+  justify-content: center !important;
+  gap: 7px !important;
+  padding: 15px 16px !important;
+  border: 1px solid #d8caa9 !important;
+  border-radius: 14px !important;
+  background: linear-gradient(135deg,#f4efe2,#eaf0e5) !important;
+}
+.group-card-toggle label {
+  color: #304b3c !important;
+  font-weight: 750 !important;
+}
+.group-card-toggle small { margin-left: 25px; }
+.group-card-fields {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) minmax(0,1.2fr);
+  gap: 14px;
+  padding: 17px;
+  border: 1px solid #d9caa6;
+  border-radius: 16px;
+  background: linear-gradient(145deg,#f8f3e7,#edf1e8);
+}
+.group-card-fields.hidden { display: none !important; }
+.group-card-fields .form-field { min-width: 0; }
+.group-member-id-rows { display: grid; gap: 9px; margin-bottom: 9px; }
+.group-member-id-row { display: grid; grid-template-columns:minmax(0,1fr) auto; gap: 8px; align-items: center; }
+.group-member-id-row input { width: 100%; min-width: 0; }
+.group-member-id-row button { min-height: 40px; }
+.group-id-entry { align-content: start; }
+
+/* Explicit next-step confirmation after a member registration is committed */
+.registration-result-dialog {
+  width: min(540px,calc(100% - 28px));
+  max-width: 540px;
+  padding: 0;
+  border: 1px solid #d6c69f;
+  border-radius: 23px;
+  color: #334b3d;
+  background: linear-gradient(155deg,#fffaf1,#eee8dc);
+  box-shadow: 0 28px 95px rgba(28,44,34,.3);
+}
+.registration-result-dialog::backdrop { background: rgba(20,42,33,.58); backdrop-filter: blur(5px); }
+.registration-result-content { display: grid; justify-items: center; gap: 12px; padding: clamp(22px,4vw,32px); text-align: center; }
+.registration-result-mark { display: grid; place-items: center; width: 58px; height: 58px; border-radius: 50%; color: #fffaf1; background: linear-gradient(145deg,#27845b,#1c5d43); box-shadow: 0 9px 20px rgba(32,104,72,.22); font-size: 1.9rem; font-weight: 900; }
+.registration-result-content h2 { margin: 0; color: #294638; font-family: var(--serif); font-size: 1.65rem; }
+.registration-result-content p { margin: 0; line-height: 1.6; }
+.registration-result-summary { width: 100%; padding: 13px 15px; border: 1px solid #ded4bf; border-radius: 13px; background: #f8f4e9; color: #52675a; text-align: left; }
+.registration-result-actions { display: grid; width: 100%; gap: 10px; margin-top: 4px; }
+.registration-result-actions button { min-height: 48px; }
+@media(max-width:680px) {
+  .group-card-fields { grid-template-columns: 1fr; }
+  .group-member-id-row { grid-template-columns:minmax(0,1fr) auto; }
+  .registration-result-content { padding: 20px; }
+}
