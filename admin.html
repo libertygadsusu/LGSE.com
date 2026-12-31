@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#0b1114">
+<meta name="theme-color" content="#f4f7f4">
 <title>LGSE · Admin Workspace</title>
 <meta name="description" content="Liberty Gad Susu Enterprise — secure administration, member registration, contribution marking and SMS." />
 <link rel="stylesheet" href="lgse.css">
@@ -58,13 +58,14 @@
   <section id="adminApp" class="hidden">
     <div class="workspace-heading">
       <div><div class="eyebrow">CONTROL CENTRE</div><h1>Good day, <em id="welcomeName">Admin</em></h1><p>Here is the current LGSE member and collection overview.</p></div>
-      <div class="workspace-date"><span class="live-dot"></span><span>Connected to Firebase</span></div>
+      <div class="workspace-date"><span class="live-dot"></span><span>Connected to Firebase</span><button class="admin-quiet" id="weekCyclesBtn" type="button">Week cycles</button></div>
     </div>
 
     <nav class="admin-nav" aria-label="Admin sections">
       <button class="active" data-page="overview">Overview</button>
       <button data-page="members">Members</button>
       <button data-page="register">Register member</button>
+      <button data-page="advances">Member advances</button>
       <button data-page="collectors">Collectors report</button>
       <button data-page="sms">SMS centre</button>
       <button data-page="admins">Admin accounts</button>
@@ -111,7 +112,7 @@
       <div class="form-layout"><article class="panel-card form-panel"><form id="memberForm" class="admin-form two-col-form">
         <div class="form-field"><label for="newMemberId">Member ID</label><input id="newMemberId" readonly value="Assigned automatically"></div>
         <div class="form-field"><label for="newCycle">Savings cycle</label><select id="newCycle"><option value="december">December</option></select></div>
-        <div class="form-field"><label for="newRegistrationDate">Registration date</label><input id="newRegistrationDate" type="text" inputmode="numeric" autocomplete="off" placeholder="DD/MM/YYYY" maxlength="10" pattern="[0-9]{2}/[0-9]{2}/[0-9]{4}" aria-describedby="registrationDateHelp" required><small id="registrationDateHelp" class="muted-note">Use day/month/year, for example 30/12/2026.</small></div>
+        <div class="form-field"><label for="newRegistrationDate">Registration date</label><input id="newRegistrationDate" type="text" inputmode="text" autocomplete="off" placeholder="DD/MM/YYYY" maxlength="10" pattern="[0-9]{2}/[0-9]{2}/[0-9]{4}" aria-describedby="registrationDateHelp" required><small id="registrationDateHelp" class="muted-note">Use day/month/year, for example 30/12/2026.</small></div>
         <div class="form-field"><label for="newWeeklyAmount">Weekly contribution (GH₵)</label><input id="newWeeklyAmount" type="number" min="5" step="1" value="5" required></div>
         <div class="form-field span-two"><label for="newMemberName">Full name</label><input id="newMemberName" type="text" placeholder="Enter member's full name" required maxlength="90"></div>
         <div class="form-field"><label for="newMemberPhone">Phone number</label><input id="newMemberPhone" type="tel" placeholder="024 000 0000" inputmode="tel" aria-describedby="phoneHelp"><div class="field-inline"><button class="admin-quiet compact-action" id="skipMemberPhoneBtn" type="button" aria-pressed="false">Skip phone number</button><small id="phoneHelp" class="muted-note">A phone number is needed for SMS. You can skip it.</small></div></div>
@@ -138,7 +139,7 @@
           <div class="form-field"><label>Amount to receive</label><div class="calculated-amount" id="markAmount">GH₵ 5</div><small class="muted-note">The number of boxes selected determines the amount to receive.</small></div>
           <div class="form-field"><label for="markMomoAmount">MoMo received (GH₵)</label><input id="markMomoAmount" type="number" min="0" step="0.01" value="0" inputmode="decimal"><small class="muted-note">Optional. MoMo is part of the amount to receive; it does not change boxes or savings.</small></div>
           <div class="form-field"><label>Physical cash to receive</label><div class="calculated-amount" id="markCashAmount">GH₵ 5</div><small class="muted-note">Amount to receive minus MoMo received.</small></div>
-          <div class="form-field"><label for="markDate">Date of payment <span class="optional-label">Optional</span></label><input id="markDate" type="text" inputmode="numeric" autocomplete="off" placeholder="DD/MM/YYYY" maxlength="10" pattern="[0-9]{2}/[0-9]{2}/[0-9]{4}"><small class="muted-note">Enter DD/MM/YYYY. Leave empty to record today. Earlier dates are allowed; future dates are not.</small></div>
+          <div class="form-field"><label for="markDate">Date of payment <span class="optional-label">Optional</span></label><input id="markDate" type="text" inputmode="text" autocomplete="off" placeholder="DD/MM/YYYY" maxlength="10" pattern="[0-9]{2}/[0-9]{2}/[0-9]{4}"><small class="muted-note">Today’s date is filled in automatically. Change it only when recording an earlier payment. Use DD/MM/YYYY.</small></div>
           <div class="form-field"><label for="markSmsAction">SMS action</label><select id="markSmsAction"><option value="none">Do not send SMS</option><option value="auto">Send SMS automatically</option><option value="preview">Preview SMS before sending</option></select><small class="muted-note">Choose what happens after the contribution is saved.</small></div>
           <div class="mark-summary" id="markSummary">Amount is calculated from the member's weekly contribution.</div>
           <div class="mark-summary mark-rule-note">The app's rule is applied: the mark is automatically flagged late when the member was 6 or more weeks behind before this payment. The # / ✓ symbol follows the same collection-week pattern as the app.</div>
@@ -151,19 +152,34 @@
         <div class="stat"><div class="k">Boxes marked</div><div class="v" id="s-boxes">—</div><div class="s" id="s-boxes-sub">—</div></div>
         <div class="stat"><div class="k">Cycle target</div><div class="v" id="s-target">—</div><div class="s" id="s-target-sub">—</div></div>
         <div class="stat"><div class="k">Last payment</div><div class="v" id="s-last">—</div><div class="s" id="s-last-sub">—</div></div>
-        <div class="stat"><div class="k">Weeks behind</div><div class="v" id="s-behind">—</div><div class="s" id="s-behind-sub">—</div></div>
+        <div class="stat"><div class="k">Week position</div><div class="v" id="s-behind">—</div><div class="s" id="s-behind-sub">—</div></div>
       </div>
       <div class="detail-member-head"><div><h3 id="m-name">Member</h3><div class="meta"><span class="chip" id="m-cycle">CYCLE</span><span class="verified" id="m-id"></span><span class="verified" id="m-phone"></span></div></div><span class="weekly-note">Weekly: GH₵ <b id="wamt">5</b></span></div>
       <div class="legend"><span class="li"><span class="swatch paid"></span> Paid week</span><span class="li"><span class="swatch today"></span> Paid today</span><span class="li"><span class="swatch late"></span> Paid late</span><span class="li"><span class="swatch empty"></span> Not marked</span></div>
       <article class="panel-card contribution-sheet"><h3>51-week contribution sheet</h3><div class="boxes" id="boxes"></div><div class="hist"><h3>Payment history</h3><div class="tablewrap"><table><thead><tr><th>Date</th><th>Boxes</th><th>Symbol</th><th>Amount</th><th>MoMo</th><th>Physical cash</th><th>Status</th><th>Recorded by</th></tr></thead><tbody id="histbody"></tbody><tfoot><tr><td colspan="3">Total</td><td class="c-gold" id="h-total"></td><td id="h-momo"></td><td id="h-cash"></td><td colspan="2" id="h-count"></td></tr></tfoot></table></div></div></article>
     </section>
 
+    <section class="admin-page hidden" id="page-advances">
+      <div class="section-heading"><div><div class="eyebrow">MEMBER FINANCING</div><h2>Member advances</h2><p>Issue advances, record repayments and monitor each member’s outstanding balance.</p></div><button class="admin-primary" id="newAdvanceBtn" type="button">+ Manage an advance</button></div>
+      <div class="collector-summary-grid advance-summary-grid">
+        <div class="collector-summary-card"><small>TOTAL ADVANCES ISSUED</small><strong id="advanceTotalIssued">GH₵ 0</strong></div>
+        <div class="collector-summary-card momo"><small>OUTSTANDING BALANCE</small><strong id="advanceOutstanding">GH₵ 0</strong></div>
+        <div class="collector-summary-card cash"><small>PRINCIPAL REPAID</small><strong id="advanceRepaid">GH₵ 0</strong></div>
+        <div class="collector-summary-card"><small>SERVICE CHARGES PAID</small><strong id="advanceInterestPaid">GH₵ 0</strong></div>
+        <div class="collector-summary-card"><small>ACTIVE ADVANCES</small><strong id="advanceActiveCount">0</strong></div>
+      </div>
+      <article class="panel-card advance-list-panel"><div class="panel-heading"><div><div class="eyebrow">ADVANCE REGISTER</div><h3>All member advances</h3></div><span class="mark-chip" id="advanceRecordCount">0 RECORDS</span></div>
+        <div class="tablewrap"><table><thead><tr><th>Member</th><th>Started</th><th>Advance amount</th><th>Principal repaid</th><th>Service charge paid</th><th>Outstanding</th><th>Status</th><th></th></tr></thead><tbody id="advanceRows"></tbody></table></div>
+        <div id="advanceEmpty" class="muted-note hidden">No member advances have been recorded yet.</div>
+      </article>
+    </section>
+
     <section class="admin-page hidden" id="page-collectors">
       <div class="section-heading"><div><div class="eyebrow">DAILY CASH CONTROL</div><h2>Collectors report</h2><p>Compare MoMo received and physical cash collected. Box totals remain based on the full contribution amount.</p></div><button class="admin-quiet" id="refreshCollectorsBtn" type="button">↻ Refresh report</button></div>
       <article class="panel-card collector-report-panel">
         <div class="collector-report-filters">
-          <div class="form-field"><label for="collectorFromDate">From date</label><input id="collectorFromDate" type="date"></div>
-          <div class="form-field"><label for="collectorToDate">To date</label><input id="collectorToDate" type="date"></div>
+          <div class="form-field"><label for="collectorFromDate">From date</label><input id="collectorFromDate" type="text" inputmode="text" autocomplete="off" placeholder="DD/MM/YYYY" maxlength="10"></div>
+          <div class="form-field"><label for="collectorToDate">To date</label><input id="collectorToDate" type="text" inputmode="text" autocomplete="off" placeholder="DD/MM/YYYY" maxlength="10"></div>
           <div class="form-field"><label for="collectorNameFilter">Collector</label><select id="collectorNameFilter"><option value="all">All collectors</option></select></div>
           <button class="admin-primary" id="applyCollectorReportBtn" type="button">Apply filters</button>
         </div>
@@ -222,7 +238,7 @@
       <div class="form-field"><label for="editMemberWhatsapp">WhatsApp number <span class="optional-label">Optional</span></label><input id="editMemberWhatsapp" type="tel" inputmode="tel" placeholder="024 000 0000"></div>
       <div class="form-field"><label for="editMemberCycle">Contribution cycle</label><select id="editMemberCycle"></select></div>
       <div class="form-field"><label for="editMemberWeekly">Weekly contribution (GH₵)</label><input id="editMemberWeekly" type="number" min="5" step="1" required></div>
-      <div class="form-field"><label for="editMemberRegistrationDate">Registration date</label><input id="editMemberRegistrationDate" type="text" inputmode="numeric" maxlength="10" placeholder="DD/MM/YYYY" required></div>
+      <div class="form-field"><label for="editMemberRegistrationDate">Registration date</label><input id="editMemberRegistrationDate" type="text" inputmode="text" maxlength="10" placeholder="DD/MM/YYYY" required></div>
     </div>
     <div id="editMemberMsg" class="form-feedback hidden" role="status"></div>
     <div class="member-edit-actions"><button class="admin-quiet" id="cancelEditMemberBtn" type="button">Cancel</button><button class="admin-primary" id="saveEditedMemberBtn" type="submit">Save changes</button></div>
@@ -239,6 +255,29 @@
       <button class="admin-quiet" id="cancelSmsPreview" type="button">Do not send</button>
       <button class="admin-primary" id="confirmSmsPreview" type="button">Send this SMS</button>
     </div>
+  </div>
+</dialog>
+<dialog id="cycleManagerDialog" class="lgse-admin-dialog" aria-labelledby="cycleManagerTitle">
+  <div class="lgse-dialog-content">
+    <div class="eyebrow">CONTRIBUTION CALENDAR</div><h2 id="cycleManagerTitle">Week cycle manager</h2>
+    <p class="muted-note">Each month has a 51-week cycle. Choose the month, check its start Saturday and save any correction. The cycle dates are shared with the app.</p>
+    <div class="cycle-editor-grid"><div class="form-field"><label for="cycleMonthSelect">Cycle month</label><select id="cycleMonthSelect"></select></div><div class="form-field"><label for="cycleStartDate">Start date (Saturday)</label><input id="cycleStartDate" type="text" inputmode="text" maxlength="10" placeholder="DD/MM/YYYY"></div></div>
+    <div id="cycleCurrentSummary" class="cycle-current-summary"></div>
+    <div id="cycleWeekGrid" class="cycle-week-grid" aria-label="51 weeks in this cycle"></div>
+    <div id="cycleManagerMsg" class="form-feedback hidden" role="status"></div>
+    <div class="lgse-dialog-actions"><button class="admin-quiet" id="closeCycleManager" type="button">Close</button><button class="admin-primary" id="saveCycleStartDate" type="button">Save cycle date</button></div>
+  </div>
+</dialog>
+<dialog id="advanceDialog" class="lgse-admin-dialog" aria-labelledby="advanceDialogTitle">
+  <div class="lgse-dialog-content">
+    <div class="eyebrow">MEMBER FINANCING</div><h2 id="advanceDialogTitle">Manage member advance</h2>
+    <div class="form-field"><label for="advanceMemberSelect">Member</label><select id="advanceMemberSelect"></select></div>
+    <div id="advanceMemberInfo" class="cycle-current-summary"></div>
+    <div id="advanceLoanList" class="advance-loan-list"></div>
+    <div class="advance-dialog-section"><h3>Issue a new advance</h3><div class="form-field"><label for="advanceAmount">Advance amount (GH₵)</label><input id="advanceAmount" type="number" min="1" step="0.01" placeholder="Enter amount"></div><p class="muted-note">A member can receive up to their expected 51-week savings without guarantors. Above that amount, select guarantors whose expected savings cover the difference.</p><div id="advanceGuarantorList" class="advance-guarantor-list"></div><div id="advanceIssueMsg" class="form-feedback hidden" role="status"></div><button class="admin-primary" id="issueAdvanceBtn" type="button">Record advance</button></div>
+    <div class="advance-dialog-section"><h3>Record a principal repayment</h3><div class="cycle-editor-grid"><div class="form-field"><label for="repayLoanSelect">Active advance</label><select id="repayLoanSelect"></select></div><div class="form-field"><label for="repayAmount">Repayment (GH₵)</label><input id="repayAmount" type="number" min="0.01" step="0.01" placeholder="Enter amount"></div></div><div id="advanceRepayMsg" class="form-feedback hidden" role="status"></div><button class="admin-primary" id="recordAdvanceRepayment" type="button">Record principal repayment</button></div>
+    <div class="advance-dialog-section"><h3>Record weekly service charge</h3><div class="form-field"><label for="interestLoanSelect">Active advance</label><select id="interestLoanSelect"></select></div><div id="advanceInterestInfo" class="cycle-current-summary">Select an active advance to view its current-week charge.</div><div id="advanceInterestMsg" class="form-feedback hidden" role="status"></div><button class="admin-primary" id="recordAdvanceInterestBtn" type="button">Record current week service charge</button><p class="muted-note">Service charge: 0.5% of the outstanding principal per eligible cycle week. The week the advance is issued is free. This charge does not reduce principal.</p></div>
+    <div class="lgse-dialog-actions"><button class="admin-quiet" id="closeAdvanceDialog" type="button">Close</button></div>
   </div>
 </dialog>
 <footer class="admin-footer"><div class="wrap footer-inner"><div><span class="org">Liberty Gad Susu Enterprise</span> <span>· Secure administration</span></div><div>Support: <a href="tel:+233547079851">054 707 9851</a></div></div></footer>

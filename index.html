@@ -142,7 +142,7 @@
       <div class="stat"><div class="k">Boxes marked</div><div class="v" id="s-boxes">&mdash;</div><div class="s" id="s-boxes-sub">&mdash;</div></div>
       <div class="stat"><div class="k">Cycle target</div><div class="v" id="s-target">&mdash;</div><div class="s" id="s-target-sub">&mdash;</div></div>
       <div class="stat"><div class="k">Last payment</div><div class="v" id="s-last">&mdash;</div><div class="s" id="s-last-sub">&mdash;</div></div>
-      <div class="stat"><div class="k">Weeks behind</div><div class="v" id="s-behind">&mdash;</div><div class="s" id="s-behind-sub">&mdash;</div></div>
+      <div class="stat"><div class="k">Week position</div><div class="v" id="s-behind">&mdash;</div><div class="s" id="s-behind-sub">&mdash;</div></div>
     </div>
 
     <div class="legend">
@@ -559,6 +559,23 @@ if (window.LGSELocker && window.LGSELocker.mode === 'firebase' && window.LGSELoc
     }
   });
 }
+
+/* Cycle start dates are public schedule metadata only. This lets a member's
+   read-only sheet use the same saved month cycle dates as the admin website
+   and the collector app. If Firebase is unavailable, the built-in Saturday
+   defaults in lgse-sheet.js remain in effect. */
+async function loadPublicCycleSettings() {
+  try {
+    if (window.LGSE_FIREBASE_CONFIGURED !== true || !window.LGSE_FIREBASE_CONFIG || !window.firebase) return;
+    if (!window.firebase.apps || !window.firebase.apps.length) window.firebase.initializeApp(window.LGSE_FIREBASE_CONFIG);
+    const snapshot = await window.firebase.database().ref('settings/custom_cycles').once('value');
+    window.LGSE_CYCLE_SETTINGS = snapshot.val() || {};
+    if (currentMember) lgseRenderSheet(currentMember);
+  } catch (error) {
+    console.warn('[LGSE] Could not load public cycle dates; using built-in month dates.', error);
+  }
+}
+loadPublicCycleSettings();
 resume();
 </script>
 </body>

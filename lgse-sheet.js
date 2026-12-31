@@ -17,10 +17,9 @@ const lgseFmtDM = (ts) => { const d = new Date(ts * 1000); return String(d.getDa
 const lgseAltSymbol = (i) => (i % 2 === 0) ? '#' : '\u2713';
 
 /* ---- cycle math, mirroring SusuCycleManager.gd ----
-   Built-in cycles start on the first Saturday of their month
-   (January / December); if that date is in the future, the cycle
-   that is running is last year's. Anything other than "january" is
-   timed against December, same as the app. */
+   Each of the twelve month names is a built-in cycle. A saved start-date
+   override from Firebase is used when present; otherwise the cycle begins
+   on the first Saturday of that month. */
 function lgseFirstSaturdayUTC(year, month) {
   for (let day = 1; day <= 8; day++) {
     const d = new Date(Date.UTC(year, month - 1, day));
@@ -29,16 +28,31 @@ function lgseFirstSaturdayUTC(year, month) {
   return 0;
 }
 function lgseCycleStart(cycleName, nowSec) {
-  const month = cycleName === 'january' ? 1 : 12;
-  let start = lgseFirstSaturdayUTC(lgseCycleYear(nowSec), month);
-  if (nowSec < start) start = lgseFirstSaturdayUTC(lgseCycleYear(nowSec) - 1, month);
+  const months = ['january','february','march','april','may','june','july','august','september','october','november','december'];
+  const key = String(cycleName || 'january').toLowerCase();
+  const month = months.indexOf(key) + 1;
+  if (month < 1) return 0;
+  const settings = window.LGSE_CYCLE_SETTINGS || {};
+  const saved = settings[key];
+  if (saved && typeof saved === 'object' && String(saved.status || 'active') !== 'archived' && (saved.builtin_override === true || String(saved.status || 'active') === 'active')) {
+    let timestamp = Number(saved.start_timestamp) || 0;
+    if (!timestamp && /^\d{4}-\d{2}-\d{2}$/.test(String(saved.start_date || ''))) {
+      const p = saved.start_date.split('-').map(Number);
+      timestamp = Math.floor(Date.UTC(p[0], p[1] - 1, p[2]) / 1000);
+    }
+    if (timestamp > 0) return timestamp;
+  }
+  const year = new Date(nowSec * 1000).getUTCFullYear();
+  let start = lgseFirstSaturdayUTC(year, month);
+  if (nowSec < start) start = lgseFirstSaturdayUTC(year - 1, month);
   return start;
 }
 function lgseCycleYear(nowSec) { return new Date(nowSec * 1000).getUTCFullYear(); }
 function lgseCurrentWeekFor(m) {
-  const start = lgseCycleStart(m.cycle || 'december', Math.floor(Date.now() / 1000));
-  if (!start) return 1;
-  return Math.max(1, Math.min(LGSE_BOX_COUNT, Math.floor((Math.floor(Date.now() / 1000) - start) / LGSE_WEEK_SECONDS) + 1));
+  const now = Math.floor(Date.now() / 1000);
+  const start = lgseCycleStart(m.cycle || 'january', now);
+  if (!start || now < start) return 0;
+  return Math.max(1, Math.min(LGSE_BOX_COUNT, Math.floor((now - start) / LGSE_WEEK_SECONDS) + 1));
 }
 const lgseWeeksBehind = (m) => Math.max(0, lgseCurrentWeekFor(m) - lgseBoxesMarked(m));
 
@@ -78,7 +92,8 @@ function lgseRenderSheet(m) {
   const saved = lgseTotalSaved(m);
   const target = (parseInt(m.weekly_amount, 10) || 5) * LGSE_BOX_COUNT;
   const lm = lgseLastMark(m);
-  const behind = lgseWeeksBehind(m);
+  const currentWeek = lgseCurrentWeekFor(m);
+  const weekDifference = marked - currentWeek;
 
   lgse$('m-name').textContent = m.name;
   lgse$('m-cycle').textContent = (m.cycle || 'december').toUpperCase() + ' CYCLE';
@@ -95,10 +110,27 @@ function lgseRenderSheet(m) {
   lgse$('s-last').textContent = lm ? lgseFmtDate(lm.timestamp) : '\u2014';
   lgse$('s-last-sub').textContent = lm ? lgseGH(lm.paid) + (lm.late ? ' \u00B7 paid late' : '') : 'no payments yet';
   const bEl = lgse$('s-behind');
-  bEl.textContent = behind;
-  bEl.className = 'v ' + (behind >= 6 ? 'red' : behind > 0 ? 'gold' : 'green');
-  lgse$('s-behind-sub').textContent = behind === 0 ? 'you are up to date' :
-    behind + ' week' + (behind === 1 ? '' : 's') + ' not yet marked';
+  let positionText = 'Cycle not started';
+  let positionClass = 'gold';
+  let positionSub = 'Waiting for the first cycle week';
+  if (currentWeek > 0) {
+    if (weekDifference > 0) {
+      positionText = weekDifference + ' week' + (weekDifference === 1 ? '' : 's') + ' ahead';
+      positionClass = 'green';
+      positionSub = 'Current cycle week ' + currentWeek + ' · ' + marked + ' contribution boxes marked';
+    } else if (weekDifference < 0) {
+      positionText = Math.abs(weekDifference) + ' week' + (Math.abs(weekDifference) === 1 ? '' : 's') + ' behind';
+      positionClass = Math.abs(weekDifference) >= 6 ? 'red' : 'gold';
+      positionSub = 'Current cycle week ' + currentWeek + ' · ' + marked + ' contribution boxes marked';
+    } else {
+      positionText = 'On track';
+      positionClass = 'green';
+      positionSub = 'Current cycle week ' + currentWeek + ' · contributions match the current week';
+    }
+  }
+  bEl.textContent = positionText;
+  bEl.className = 'v ' + positionClass;
+  lgse$('s-behind-sub').textContent = positionSub;
 
   const wrap = lgse$('boxes');
   wrap.innerHTML = '';

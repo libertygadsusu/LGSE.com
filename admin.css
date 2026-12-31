@@ -300,3 +300,151 @@
   .collector-summary-grid { grid-template-columns:1fr 1fr; }
   .collector-report-panel { padding:15px; }
 }
+
+/* ============================================================
+   LGSE ADMIN — lighter, higher-contrast workspace refresh
+   ============================================================ */
+.admin-body {
+  color: #26382f !important;
+  background: linear-gradient(180deg,#f7faf7 0%,#eef4ef 54%,#f4f7f4 100%) !important;
+}
+.admin-topbar {
+  background: rgba(255,255,255,.96) !important;
+  border-bottom: 1px solid #dce6df !important;
+  box-shadow: 0 5px 22px rgba(32,57,43,.07) !important;
+}
+.admin-brand .name { color:#365344 !important; }
+.admin-brand .sub { color:#82958a !important; }
+.secure-indicator,.workspace-date { color:#597064 !important; }
+.admin-main { color:#2e4137; }
+.auth-story h1,.workspace-heading h1 { color:#263c31 !important; }
+.auth-story h1 em,.workspace-heading h1 em { color:#a87522 !important; }
+.auth-story>p,.workspace-heading p { color:#65796e !important; }
+.story-kicker,.eyebrow { color:#a8792d !important; }
+.story-icon { color:#92631f !important; background:#fbf3df !important; border-color:#ead7ac !important; }
+.story-points b { color:#354a3e !important; }
+.story-points small { color:#75887d !important; }
+.admin-auth-card,.panel-card,.metric-card,.side-note,.admin-list-panel {
+  color:#33473b !important;
+  border:1px solid #dce6df !important;
+  background:#fff !important;
+  box-shadow:0 10px 28px rgba(40,66,49,.07) !important;
+}
+.admin-auth-card h2,.panel-heading h3,.panel-card>h3,.section-heading h2,.side-note h3 { color:#2b4135 !important; }
+.auth-copy,.panel-heading p,.section-heading p,.muted-note,.side-note p { color:#687c70 !important; }
+.admin-form label,.sms-preview-content label { color:#3e5548 !important; }
+.admin-form input,.admin-form select,.admin-form textarea,
+.directory-tools input,.directory-tools select,.sms-preview-content textarea,
+.member-edit-content input,.member-edit-content select {
+  color:#263b30 !important;
+  background:#fff !important;
+  border:1px solid #cbd9cf !important;
+}
+.admin-form input::placeholder,.admin-form textarea::placeholder,.directory-tools input::placeholder { color:#8b9a90 !important; }
+.admin-form input:focus,.admin-form select:focus,.admin-form textarea:focus,
+.directory-tools input:focus,.directory-tools select:focus {
+  border-color:#b98c43 !important;
+  box-shadow:0 0 0 3px rgba(185,140,67,.13) !important;
+}
+.admin-quiet { color:#40584a !important; background:#f5f8f5 !important; border-color:#d0ddd4 !important; }
+.admin-quiet:hover { color:#805b22 !important; background:#fdf8eb !important; border-color:#d9bd82 !important; }
+.admin-nav { background:#eaf1eb !important; border-color:#d5e1d8 !important; }
+.admin-nav button { color:#5c7165 !important; }
+.admin-nav button.active { color:#453216 !important; background:linear-gradient(135deg,#f5e7c3,#e6c77f) !important; }
+.admin-nav button:not(.active):hover { color:#365344 !important; background:#dfeae1 !important; }
+.workspace-date { border-color:#d8e3db !important; background:#fff !important; }
+.global-status { color:#496253 !important; background:#f4f8f4 !important; border-color:#d4e2d7 !important; }
+.metric-card { background:linear-gradient(145deg,#fff,#f5f9f6) !important; }
+.metric-label,.metric-card small { color:#778b7e !important; }
+.metric-card strong { color:#93691f !important; }
+.metric-icon { color:rgba(170,126,49,.16) !important; }
+.recent-item b,.admin-list-item b,.quick-action b { color:#344b3e !important; }
+.recent-item small,.admin-list-item small,.quick-action small { color:#7a8d81 !important; }
+.mini-avatar { background:#f7f0df !important; border-color:#ead8af !important; color:#906a2b !important; }
+.quick-action { color:#40584a !important; }
+.quick-action:hover { background:#f5f8f5 !important; border-color:#d9e5dc !important; }
+.quick-symbol { color:#966c2b !important; background:#f8f1e1 !important; }
+.text-action,.member-return { color:#956a24 !important; }
+.form-feedback { color:#286343 !important; background:#eff8f1 !important; border-color:#cfe4d4 !important; }
+.form-feedback.error { color:#9e3939 !important; background:#fff2f1 !important; border-color:#f0cecb !important; }
+.form-feedback.warn { color:#85601e !important; background:#fff8e9 !important; border-color:#eddfbd !important; }
+.tablewrap { border-color:#dce6df !important; background:#fff !important; }
+.tablewrap table { color:#40564a !important; }
+.tablewrap th { color:#64786c !important; background:#f1f6f2 !important; border-bottom-color:#dce6df !important; }
+.tablewrap td { color:#40564a !important; border-bottom-color:#e7eee8 !important; }
+.tablewrap td small { color:#819187 !important; }
+.detail-member-head h3 { color:#2f493b !important; }
+.detail-member-head .meta,.weekly-note,.legend { color:#6c8074 !important; }
+.detail-stats .stat { background:#fff !important; border:1px solid #dce6df !important; box-shadow:0 6px 18px rgba(40,66,49,.04) !important; }
+.detail-stats .k,.detail-stats .s { color:#75887c !important; }
+.detail-stats .v { color:#344e40 !important; }
+.contribution-sheet { background:#fff !important; }
+.box { background:#f5f8f5 !important; border-color:#d8e3db !important; color:#52685b !important; }
+.box.paid { background:#e6f4e9 !important; border-color:#b8d9c1 !important; }
+.box.today { background:#fff3d7 !important; border-color:#e9cc87 !important; }
+.box.late { background:#fff0ee !important; border-color:#e9c1bd !important; }
+.admin-footer { color:#708378 !important; background:#edf3ee !important; border-top-color:#dce6df !important; }
+.footer-inner .org,.footer-inner a { color:#896421 !important; }
+.admin-footer a { color:#896421 !important; }
+.sms-preview-dialog,.member-edit-dialog,.lgse-admin-dialog { color:#2d4337 !important; background:#fff !important; border:1px solid #d7e3da !important; box-shadow:0 24px 80px rgba(26,49,34,.22) !important; }
+.sms-preview-dialog::backdrop,.member-edit-dialog::backdrop,.lgse-admin-dialog::backdrop { background:rgba(25,42,31,.35) !important; backdrop-filter:blur(3px); }
+.sms-preview-content h2,.lgse-dialog-content h2 { color:#304a3a !important; }
+.sms-preview-recipient,.sms-preview-recipient strong { color:#526c5d !important; }
+.sms-preview-content textarea { background:#fbfdfb !important; color:#2d4337 !important; }
+.advance-status { display:inline-flex; padding:5px 9px; border-radius:999px; font-size:.72rem; font-weight:800; }
+.advance-status.active { color:#286443; background:#eaf6ed; border:1px solid #cde5d2; }
+.advance-status.settled { color:#65786b; background:#f0f3f0; border:1px solid #dce4de; }
+.lgse-admin-dialog { width:min(760px,calc(100% - 24px)); max-width:760px; max-height:min(90vh,920px); padding:0; border-radius:20px; overflow:auto; }
+.lgse-dialog-content { padding:clamp(18px,3vw,28px); }
+.lgse-dialog-content h2 { margin:7px 0 8px; font-family:var(--serif); font-size:1.7rem; }
+.lgse-dialog-content>p { line-height:1.55; margin-bottom:16px; }
+.cycle-editor-grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin:15px 0; }
+.cycle-editor-grid .form-field { min-width:0; }
+.cycle-editor-grid label,.lgse-dialog-content .form-field>label { display:block; margin-bottom:7px; color:#40584a; font-size:.82rem; font-weight:800; }
+.cycle-editor-grid input,.cycle-editor-grid select,.lgse-dialog-content input,.lgse-dialog-content select { width:100%; min-width:0; min-height:44px; padding:10px 12px; color:#2d4337; background:#fff; border:1px solid #cbd9cf; border-radius:10px; font:inherit; }
+.cycle-current-summary { display:grid; gap:5px; margin:12px 0; padding:13px 15px; border:1px solid #dce7dd; border-radius:12px; background:#f5f9f5; color:#40584a; }
+.cycle-current-summary b { color:#304a3a; }
+.cycle-current-summary span,.cycle-current-summary small { color:#687e70; line-height:1.5; }
+.cycle-week-grid { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:7px; max-height:280px; overflow:auto; padding:2px; margin:13px 0; }
+.cycle-week-cell { min-width:0; display:grid; gap:3px; padding:8px 5px; text-align:center; border:1px solid #dce6df; border-radius:9px; background:#f6f9f6; color:#6b7f72; }
+.cycle-week-cell b { font-size:.82rem; color:#455d4d; }
+.cycle-week-cell small { font-size:.62rem; white-space:nowrap; }
+.cycle-week-cell.past { background:#eaf5ec; border-color:#cde3d1; }
+.cycle-week-cell.current { background:#fff4db; border-color:#e7cf96; box-shadow:inset 0 0 0 1px #e7cf96; }
+.cycle-week-cell.future { background:#f7f9f7; }
+.lgse-dialog-actions { display:flex; justify-content:flex-end; gap:10px; margin-top:16px; }
+.advance-dialog-section { margin-top:18px; padding-top:17px; border-top:1px solid #e2eae4; }
+.advance-dialog-section h3 { margin:0 0 12px; color:#344d3e; font-family:var(--serif); font-size:1.17rem; }
+.advance-loan-list { display:grid; gap:7px; margin:12px 0; }
+.advance-loan-row { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:10px 12px; border:1px solid #e0e9e2; border-radius:10px; background:#fbfdfb; }
+.advance-loan-row span b,.advance-loan-row span small,.advance-loan-row strong small { display:block; }
+.advance-loan-row span b { color:#40584a; font-size:.84rem; }
+.advance-loan-row span small,.advance-loan-row strong small { color:#849489; font-size:.7rem; margin-top:3px; }
+.advance-loan-row strong { text-align:right; color:#93691f; }
+.advance-guarantor-list { display:grid; gap:6px; margin:10px 0; }
+.guarantor-heading { margin-bottom:4px; color:#607568; font-size:.78rem; font-weight:800; }
+.advance-guarantor-option { display:flex; align-items:center; gap:10px; padding:9px 11px; border:1px solid #e1e9e3; border-radius:10px; background:#fbfdfb; cursor:pointer; }
+.advance-guarantor-option input { width:auto; min-width:auto; }
+.advance-guarantor-option span b,.advance-guarantor-option span small { display:block; }
+.advance-guarantor-option span b { color:#40584a; font-size:.81rem; }
+.advance-guarantor-option span small { color:#819187; font-size:.69rem; margin-top:2px; }
+.advance-summary-grid { margin-bottom:15px; }
+.advance-list-panel { overflow:hidden; }
+.advance-manage-btn { padding:7px 10px; min-height:34px; font-size:.72rem; }
+@media(max-width:600px) {
+  .workspace-date { flex-wrap:wrap; border-radius:14px; white-space:normal; }
+  .cycle-editor-grid { grid-template-columns:1fr; }
+  .cycle-week-grid { grid-template-columns:repeat(4,minmax(0,1fr)); }
+  .lgse-dialog-actions { flex-direction:column-reverse; }
+  .lgse-dialog-actions button { width:100%; }
+}
+
+/* Five advance-register summary cards, with comfortable tablet/mobile wrapping. */
+.advance-summary-grid { grid-template-columns:repeat(5,minmax(0,1fr)); }
+#page-advances .tablewrap table { min-width:930px; }
+@media(max-width:1000px) {
+  .advance-summary-grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
+}
+@media(max-width:560px) {
+  .advance-summary-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}

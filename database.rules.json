@@ -2,7 +2,10 @@
   "rules": {
     "settings": {
       ".read": "auth != null",
-      ".write": "auth != null && root.child('users').child(auth.uid).child('role').val() == 'admin'"
+      ".write": "auth != null && root.child('users').child(auth.uid).child('role').val() == 'admin'",
+      "custom_cycles": {
+        ".read": "true"
+      }
     },
     "users": {
       ".write": "auth != null && root.child('users').child(auth.uid).child('role').val() == 'admin'",

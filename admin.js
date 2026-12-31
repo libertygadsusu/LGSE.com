@@ -6,6 +6,7 @@
   const statusBox = $('globalStatus');
   let app, auth, db, currentAdmin = null, currentMember = null;
   let members = [], memberByKey = new Map(), admins = [];
+  let cycleSettings = {};
   let nextMemberSequence = 0;
   let secondaryApp = null;
   let smsPreviewResolver = null;
@@ -53,10 +54,11 @@
     if (name === 'sms') { updateSmsRecipientCount(); loadSmsHistory(); }
     if (name === 'admins') loadAdmins();
     if (name === 'collectors') renderCollectorsReport();
+    if (name === 'advances') renderAdvancesPage();
   }
   function mapMember(key, raw) {
     const record = raw && typeof raw === 'object' ? raw : {};
-    return { ...record, firebaseKey: String(key), id: String(record.id || key), name: String(record.name || ''), phone: String(record.phone || ''), cycle: String(record.cycle || 'january').toLowerCase(), weekly_amount: Math.max(1, int(record.weekly_amount, 5)), marks: marksArray(record.marks) };
+    return { ...record, firebaseKey: String(key), id: String(record.id || key), name: String(record.name || ''), phone: String(record.phone || ''), cycle: String(record.cycle || 'january').toLowerCase(), weekly_amount: Math.max(5, int(record.weekly_amount, 5)), marks: marksArray(record.marks), loans: Array.isArray(record.loans) ? record.loans.filter(Boolean) : (record.loans && typeof record.loans === 'object' ? Object.values(record.loans).filter(Boolean) : []) };
   }
 
   async function ensureFirebase() {
@@ -71,11 +73,16 @@
     members = entries.filter(([,value]) => value && typeof value === 'object').map(([key,value]) => mapMember(key,value));
     members.sort((a,b) => (Number(a.id)-Number(b.id)) || a.name.localeCompare(b.name));
     memberByKey = new Map(members.map(member => [member.firebaseKey, member]));
+    try {
+      const cycleSnapshot = await db.ref('settings/custom_cycles').once('value');
+      cycleSettings = cycleSnapshot.val() || {};
+      window.LGSE_CYCLE_SETTINGS = cycleSettings;
+    } catch (error) { console.warn('[LGSE] Cycle settings could not be loaded; using the built-in month start dates.', error); cycleSettings = {}; window.LGSE_CYCLE_SETTINGS = {}; }
     const sequenceSnapshot = await db.ref('settings/next_member_id').once('value');
     nextMemberSequence = Math.max(0, int(sequenceSnapshot.val(), 0));
     populateCycleOptions();
-    renderOverview(); renderDirectory(); renderRecentMembers(); fillMemberSelects(); updateMemberIdPreview();
-    if ($('page-collectors') && !$('collectorFromDate').value && !$('collectorToDate').value) { const today = todayLocalDate(); $('collectorFromDate').value = today; $('collectorToDate').value = today; }
+    renderOverview(); renderDirectory(); renderRecentMembers(); fillMemberSelects(); updateMemberIdPreview(); renderAdvancesPage();
+    if ($('page-collectors') && !$('collectorFromDate').value && !$('collectorToDate').value) { const today = todayDisplay(); $('collectorFromDate').value = today; $('collectorToDate').value = today; }
   }
   async function fetchAdminProfile(user) {
     const snapshot = await db.ref('users/' + user.uid).once('value');
@@ -134,6 +141,19 @@
 
   document.querySelectorAll('.admin-nav button').forEach(button => button.addEventListener('click', () => showPage(button.dataset.page)));
   document.querySelectorAll('[data-go]').forEach(button => button.addEventListener('click', () => showPage(button.dataset.go)));
+  $('weekCyclesBtn').addEventListener('click', openCycleManager);
+  $('closeCycleManager').addEventListener('click', () => $('cycleManagerDialog').close());
+  $('cycleMonthSelect').addEventListener('change', renderCycleManager);
+  $('saveCycleStartDate').addEventListener('click', saveCycleStartDate);
+  attachDateInputFormatting($('cycleStartDate'));
+  $('newAdvanceBtn').addEventListener('click', () => openAdvanceDialog());
+  $('closeAdvanceDialog').addEventListener('click', () => $('advanceDialog').close());
+  $('advanceMemberSelect').addEventListener('change', () => renderAdvanceDialog());
+  $('advanceAmount').addEventListener('input', renderAdvanceGuarantors);
+  $('issueAdvanceBtn').addEventListener('click', issueMemberAdvance);
+  $('recordAdvanceRepayment').addEventListener('click', recordAdvanceRepayment);
+  $('interestLoanSelect').addEventListener('change', updateAdvanceInterestPreview);
+  $('recordAdvanceInterestBtn').addEventListener('click', recordAdvanceInterest);
   $('refreshBtn').addEventListener('click', async () => { $('refreshBtn').disabled = true; try { await fetchMemberRecords(); globalMessage('Member data refreshed from Firebase.'); } catch (error) { globalMessage('Could not refresh member data: ' + error.message, 'error'); } finally { $('refreshBtn').disabled = false; } });
 
   function populateCycleOptions() {
@@ -212,7 +232,7 @@
     $('markWeeks').max = String(remaining);
     $('markWeeks').disabled = remaining <= 0;
     $('saveMarkBtn').disabled = remaining <= 0;
-    $('markDate').value = '';
+    $('markDate').value = todayDisplay();
     $('markMomoAmount').value = '0';
     $('markSmsAction').value = 'none';
     updateMarkSummary();
@@ -409,14 +429,20 @@
       date.getMonth() + 1 === Number(value.slice(5, 7)) &&
       date.getDate() === Number(value.slice(8, 10));
   }
-  function formatDateForDisplay(isoDate) {
+  function formatDateForDisplay(dateValue) {
+    // Older records may already contain a DMY string; normalize either
+    // accepted representation before formatting so legacy dates stay visible.
+    const isoDate = isValidDateString(dateValue) ? String(dateValue) : parseDisplayDateToISO(dateValue);
     if (!isValidDateString(isoDate)) return '';
     return isoDate.slice(8, 10) + '/' + isoDate.slice(5, 7) + '/' + isoDate.slice(0, 4);
   }
   function parseDisplayDateToISO(value) {
     const input = String(value || '').trim();
     if (!input) return '';
-    // Accept strict DD/MM/YYYY for the website; also accept ISO pasted from a record.
+    // Accept DD/MM/YYYY, eight digits typed without separators, or ISO pasted from legacy records.
+    // Only an eight-character digit string is compact DMY input. Do not
+    // strip hyphens first: YYYY-MM-DD legacy values also contain eight digits.
+    if (/^\d{8}$/.test(input)) return parseDisplayDateToISO(input.slice(0,2) + '/' + input.slice(2,4) + '/' + input.slice(4));
     let day, month, year;
     const dmy = input.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
     if (dmy) {
@@ -429,18 +455,35 @@
     const normalized = String(year).padStart(4, '0') + '-' + String(month).padStart(2, '0') + '-' + String(day).padStart(2, '0');
     return isValidDateString(normalized) ? normalized : '';
   }
+  function todayDisplay() { return formatDateForDisplay(todayLocalDate()); }
   function attachDateInputFormatting(input) {
-    if (!input) return;
+    if (!input || input.dataset.dmyBound === '1') return;
+    input.dataset.dmyBound = '1';
+    // Never insert or move separators during typing. That was causing the
+    // caret to jump into the month/year when a member edited the day.
     input.addEventListener('input', () => {
-      const raw = input.value.trim();
-      // Leave a pasted ISO date untouched; otherwise rebuild the DMY mask
-      // from digits on every keystroke so both slashes appear automatically.
-      if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return;
-      const digits = raw.replace(/\D/g, '').slice(0, 8);
-      if (digits.length > 4) input.value = digits.slice(0, 2) + '/' + digits.slice(2, 4) + '/' + digits.slice(4);
-      else if (digits.length > 2) input.value = digits.slice(0, 2) + '/' + digits.slice(2);
-      else input.value = digits;
+      const raw = input.value;
+      const caret = input.selectionStart == null ? raw.length : input.selectionStart;
+      const safe = raw.replace(/[^0-9/\-]/g, '').slice(0, 10);
+      if (safe !== raw) {
+        const safeCaret = raw.slice(0, caret).replace(/[^0-9/\-]/g, '').length;
+        input.value = safe;
+        try { input.setSelectionRange(safeCaret, safeCaret); } catch (_) {}
+      }
     });
+    const tidy = () => {
+      const raw = input.value.trim();
+      const iso = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      if (iso) { input.value = iso[3] + '/' + iso[2] + '/' + iso[1]; return; }
+      const digits = raw.replace(/\D/g, '');
+      if (digits.length === 8 && !raw.includes('/')) input.value = digits.slice(0,2) + '/' + digits.slice(2,4) + '/' + digits.slice(4,8);
+      else {
+        const dmy = raw.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+        if (dmy) input.value = dmy[1].padStart(2,'0') + '/' + dmy[2].padStart(2,'0') + '/' + dmy[3];
+      }
+    };
+    input.addEventListener('blur', tidy);
+    input.addEventListener('paste', () => window.setTimeout(tidy, 0));
   }
   function dateStringToUnixMidday(value) {
     if (!isValidDateString(value)) return 0;
@@ -491,6 +534,12 @@
   $('newRegistrationDate').value = formatDateForDisplay(todayLocalDate());
   attachDateInputFormatting($('newRegistrationDate'));
   attachDateInputFormatting($('markDate'));
+  attachDateInputFormatting($('collectorFromDate'));
+  attachDateInputFormatting($('collectorToDate'));
+  if ($('markDate') && !$('markDate').value) $('markDate').value = todayDisplay();
+  if ($('newRegistrationDate') && !$('newRegistrationDate').value) $('newRegistrationDate').value = todayDisplay();
+  if ($('collectorFromDate') && !$('collectorFromDate').value) $('collectorFromDate').value = todayDisplay();
+  if ($('collectorToDate') && !$('collectorToDate').value) $('collectorToDate').value = todayDisplay();
   $('skipMemberPhoneBtn').addEventListener('click', () => {
     const phone = $('newMemberPhone');
     const skipping = $('skipMemberPhoneBtn').dataset.skipped !== 'true';
@@ -811,7 +860,7 @@
       $('markWeeks').max = String(Math.max(0, BOX_COUNT - totalBoxes(currentMember)));
       $('markWeeks').disabled = totalBoxes(currentMember) >= BOX_COUNT;
       $('saveMarkBtn').disabled = totalBoxes(currentMember) >= BOX_COUNT;
-      $('markDate').value = '';
+      $('markDate').value = todayDisplay();
       $('markMomoAmount').value = '0';
       $('markSmsAction').value = 'none';
       updateMarkSummary();
@@ -991,8 +1040,12 @@
   }
   function renderCollectorsReport() {
     if (!$('collectorReportBody')) return;
-    const from = $('collectorFromDate').value || '';
-    const to = $('collectorToDate').value || '';
+    const fromInput = $('collectorFromDate').value || '';
+    const toInput = $('collectorToDate').value || '';
+    const from = fromInput ? parseDisplayDateToISO(fromInput) : '';
+    const to = toInput ? parseDisplayDateToISO(toInput) : '';
+    if (fromInput && !from) { $('collectorReportMessage').textContent = 'Enter the From date as DD/MM/YYYY.'; return; }
+    if (toInput && !to) { $('collectorReportMessage').textContent = 'Enter the To date as DD/MM/YYYY.'; return; }
     const chosenCollector = $('collectorNameFilter').value || 'all';
     const groups = new Map();
     let grand = { full:0, momo:0, cash:0, boxes:0 };
@@ -1045,6 +1098,470 @@
     finally { $('refreshCollectorsBtn').disabled = false; }
   });
   $('collectorNameFilter').addEventListener('change', renderCollectorsReport);
+
+  // ---------------------------
+  // Shared month / week cycles
+  // ---------------------------
+  function dateToIsoFromTimestamp(timestamp) {
+    if (!timestamp) return '';
+    const d = new Date(Number(timestamp) * 1000);
+    return [d.getUTCFullYear(), String(d.getUTCMonth() + 1).padStart(2, '0'), String(d.getUTCDate()).padStart(2, '0')].join('-');
+  }
+  function dateToDMYFromTimestamp(timestamp) {
+    const iso = dateToIsoFromTimestamp(timestamp);
+    return iso ? formatDateForDisplay(iso) : '—';
+  }
+  function isoToUtcTimestamp(iso) {
+    if (!isValidDateString(iso)) return 0;
+    const [year, month, day] = iso.split('-').map(Number);
+    return Math.floor(Date.UTC(year, month - 1, day) / 1000);
+  }
+  function firstSaturdayUTC(year, monthNumber) {
+    for (let day = 1; day <= 7; day++) {
+      const date = new Date(Date.UTC(year, monthNumber - 1, day));
+      if (date.getUTCDay() === 6) return Math.floor(date.getTime() / 1000);
+    }
+    return 0;
+  }
+  function cycleStartForMonth(month, nowSec = Math.floor(Date.now() / 1000)) {
+    const stored = cycleSettings && cycleSettings[month];
+    if (stored && typeof stored === 'object' && String(stored.status || 'active') !== 'archived' && (stored.builtin_override === true || String(stored.status || 'active') === 'active')) {
+      let timestamp = int(stored.start_timestamp, 0);
+      if (!timestamp && stored.start_date) timestamp = isoToUtcTimestamp(String(stored.start_date));
+      if (timestamp > 0) return timestamp;
+    }
+    const currentYear = new Date(nowSec * 1000).getUTCFullYear();
+    const monthNumber = MONTHS.indexOf(month) + 1;
+    if (monthNumber < 1) return 0;
+    let start = firstSaturdayUTC(currentYear, monthNumber);
+    if (nowSec < start) start = firstSaturdayUTC(currentYear - 1, monthNumber);
+    return start;
+  }
+  function openCycleManager() {
+    const select = $('cycleMonthSelect');
+    select.innerHTML = MONTHS.map(month => '<option value="' + esc(month) + '">' + esc(monthLabel(month)) + '</option>').join('');
+    select.value = MONTHS[new Date().getMonth()];
+    renderCycleManager();
+    $('cycleManagerDialog').showModal();
+  }
+  function renderCycleManager() {
+    const month = $('cycleMonthSelect').value || MONTHS[new Date().getMonth()];
+    const start = cycleStartForMonth(month);
+    const startIso = dateToIsoFromTimestamp(start);
+    const now = Math.floor(Date.now() / 1000);
+    const currentWeek = now < start ? 0 : Math.max(1, Math.min(51, Math.floor((now - start) / WEEK_SECONDS) + 1));
+    $('cycleStartDate').value = formatDateForDisplay(startIso) || todayDisplay();
+    const finalDate = start ? dateToDMYFromTimestamp(start + (50 * WEEK_SECONDS)) : '—';
+    $('cycleCurrentSummary').innerHTML = '<b>' + esc(monthLabel(month)) + ' cycle</b><span>Starts: ' + esc(formatDateForDisplay(startIso) || 'Not set') + ' · Week 51 ends: ' + esc(finalDate) + '</span><small>' + (currentWeek ? ('Current position: Week ' + currentWeek + ' of 51') : 'This cycle has not started yet.') + '</small>';
+    const grid = $('cycleWeekGrid');
+    grid.innerHTML = '';
+    for (let week = 1; week <= BOX_COUNT; week++) {
+      const weekStart = start + ((week - 1) * WEEK_SECONDS);
+      const date = dateToDMYFromTimestamp(weekStart);
+      const cell = document.createElement('div');
+      cell.className = 'cycle-week-cell' + (week < currentWeek ? ' past' : week === currentWeek ? ' current' : ' future');
+      cell.innerHTML = '<b>' + week + '</b><small>' + esc(date) + '</small>';
+      cell.title = 'Week ' + week + ' starts ' + date;
+      grid.appendChild(cell);
+    }
+    clearFeedback('cycleManagerMsg');
+  }
+  async function saveCycleStartDate() {
+    const month = $('cycleMonthSelect').value;
+    const iso = parseDisplayDateToISO($('cycleStartDate').value);
+    if (!MONTHS.includes(month)) { setFeedback('cycleManagerMsg', 'Choose a valid month.', 'error'); return; }
+    if (!iso) { setFeedback('cycleManagerMsg', 'Enter the cycle start date as DD/MM/YYYY.', 'error'); return; }
+    const [year, monthNumber, day] = iso.split('-').map(Number);
+    if (new Date(Date.UTC(year, monthNumber - 1, day)).getUTCDay() !== 6) {
+      setFeedback('cycleManagerMsg', 'The cycle must begin on a Saturday.', 'error'); return;
+    }
+    const button = $('saveCycleStartDate');
+    button.disabled = true;
+    try {
+      const now = Math.floor(Date.now() / 1000);
+      const startTimestamp = isoToUtcTimestamp(iso);
+      const ref = db.ref('settings/custom_cycles');
+      const result = await ref.transaction(existing => {
+        const data = existing && typeof existing === 'object' ? existing : {};
+        const previous = data[month] && typeof data[month] === 'object' ? data[month] : {};
+        data[month] = {
+          ...previous,
+          cycle: month,
+          cycle_instance_id: month + '_' + iso.replace(/-/g, ''),
+          builtin_override: true,
+          start_timestamp: startTimestamp,
+          start_date: iso,
+          status: 'active',
+          created_at: previous.created_at || todayLocalDate(),
+          created_timestamp: int(previous.created_timestamp, now),
+          updated_at: todayLocalDate(),
+          updated_timestamp: now
+        };
+        return data;
+      }, undefined, false);
+      if (!result.committed) throw new Error('Firebase did not save the cycle date. Refresh and try again.');
+      cycleSettings = result.snapshot.val() || {};
+      window.LGSE_CYCLE_SETTINGS = cycleSettings;
+      renderCycleManager();
+      // Refresh the contribution position if a member detail sheet is open.
+      if (currentMember && document.getElementById('page-detail') && !document.getElementById('page-detail').classList.contains('hidden')) lgseRenderSheet(currentMember);
+      setFeedback('cycleManagerMsg', monthLabel(month) + ' cycle start date saved as ' + formatDateForDisplay(iso) + '.', 'ok');
+    } catch (error) {
+      setFeedback('cycleManagerMsg', error.message || 'Could not save cycle date.', 'error');
+    } finally { button.disabled = false; }
+  }
+
+  // ---------------------------
+  // Member advances (same shape as app Loan.to_dict())
+  // ---------------------------
+  function activeLoan(loan) {
+    return !!loan && (loan.active !== false) && Number(loan.remaining_principal ?? loan.amount ?? 0) > 0.01;
+  }
+  function loanBalance(loan) { return Math.max(0, Number(loan.remaining_principal ?? loan.amount ?? 0) || 0); }
+  function loanTotalPaid(loan) { return Math.max(0, Number(loan.total_paid) || 0); }
+  function loanTotalInterestPaid(loan) { return Math.max(0, Number(loan.total_interest_paid) || 0); }
+  function loanInterestWeeks(loan) {
+    return Array.isArray(loan && loan.interest_weeks) ? loan.interest_weeks.filter(Boolean) :
+      (loan && loan.interest_weeks && typeof loan.interest_weeks === 'object' ? Object.values(loan.interest_weeks).filter(Boolean) : []);
+  }
+  function cycleWeekForTimestamp(timestamp, cycle) {
+    const value = int(timestamp, 0);
+    if (value <= 0) return 1;
+    const start = cycleStartForMonth(String(cycle || 'january').toLowerCase(), value);
+    if (!start || value < start) return 0;
+    return Math.max(1, Math.min(BOX_COUNT, Math.floor((value - start) / WEEK_SECONDS) + 1));
+  }
+  function renderAdvancesPage() {
+    const body = $('advanceRows');
+    if (!body) return;
+    body.innerHTML = '';
+    const records = [];
+    for (const member of members) {
+      (member.loans || []).forEach((loan, index) => records.push({ member, loan, index }));
+    }
+    let issued = 0, outstanding = 0, repaid = 0, interestPaid = 0, activeCount = 0;
+    records.forEach(({loan}) => {
+      issued += Math.max(0, Number(loan.amount) || 0);
+      outstanding += loanBalance(loan);
+      repaid += loanTotalPaid(loan);
+      interestPaid += loanTotalInterestPaid(loan);
+      if (activeLoan(loan)) activeCount++;
+    });
+    $('advanceTotalIssued').textContent = money(issued);
+    $('advanceOutstanding').textContent = money(outstanding);
+    $('advanceRepaid').textContent = money(repaid);
+    $('advanceInterestPaid').textContent = money(interestPaid);
+    $('advanceActiveCount').textContent = activeCount.toLocaleString();
+    $('advanceRecordCount').textContent = records.length + ' RECORD' + (records.length === 1 ? '' : 'S');
+    $('advanceEmpty').classList.toggle('hidden', records.length !== 0);
+    records.sort((a,b) => int(b.loan.start_timestamp, 0) - int(a.loan.start_timestamp, 0));
+    for (const item of records) {
+      const {member, loan, index} = item;
+      const isActive = activeLoan(loan);
+      const tr = document.createElement('tr');
+      tr.innerHTML = '<td><b>' + esc(member.name) + '</b><small>ID ' + esc(member.id) + '</small></td>' +
+        '<td>' + esc(dateToDMYFromTimestamp(int(loan.start_timestamp, 0))) + '</td>' +
+        '<td>' + esc(money(loan.amount)) + '</td>' +
+        '<td>' + esc(money(loanTotalPaid(loan))) + '</td>' +
+        '<td>' + esc(money(loanTotalInterestPaid(loan))) + '</td>' +
+        '<td class="c-gold"><b>' + esc(money(loanBalance(loan))) + '</b></td>' +
+        '<td><span class="advance-status ' + (isActive ? 'active' : 'settled') + '">' + (isActive ? 'Active' : 'Settled') + '</span></td>' +
+        '<td><button class="admin-quiet advance-manage-btn" type="button" data-member-key="' + esc(member.firebaseKey) + '" data-loan-index="' + index + '">Manage</button></td>';
+      body.appendChild(tr);
+    }
+    body.querySelectorAll('[data-member-key]').forEach(button => button.addEventListener('click', () => openAdvanceDialog(button.dataset.memberKey, int(button.dataset.loanIndex, -1))));
+  }
+  function openAdvanceDialog(memberKey = '', selectedLoanIndex = -1) {
+    const select = $('advanceMemberSelect');
+    select.innerHTML = members.map(member => '<option value="' + esc(member.firebaseKey) + '">' + esc(member.name) + ' · ID ' + esc(member.id) + '</option>').join('');
+    const chosen = members.find(member => member.firebaseKey === String(memberKey)) || (currentMember ? members.find(member => member.firebaseKey === currentMember.firebaseKey) : null) || members[0];
+    if (!chosen) { globalMessage('Register a member before recording an advance.', 'warn'); return; }
+    select.value = chosen.firebaseKey;
+    renderAdvanceDialog(selectedLoanIndex);
+    $('advanceDialog').showModal();
+  }
+  function selectedAdvanceMember() {
+    return members.find(member => member.firebaseKey === $('advanceMemberSelect').value) || null;
+  }
+  function renderAdvanceDialog(preferredLoanIndex = -1) {
+    const member = selectedAdvanceMember();
+    if (!member) return;
+    const ownExpected = Math.max(5, int(member.weekly_amount, 5)) * BOX_COUNT;
+    $('advanceMemberInfo').innerHTML = '<b>' + esc(member.name) + '</b><span>Weekly contribution: ' + esc(money(member.weekly_amount)) + ' · Expected 51-week savings: ' + esc(money(ownExpected)) + '</span>';
+    const loans = member.loans || [];
+    const list = $('advanceLoanList');
+    list.innerHTML = loans.length ? loans.map((loan, index) => '<div class="advance-loan-row"><span><b>Advance ' + (index + 1) + '</b><small>Started ' + esc(dateToDMYFromTimestamp(int(loan.start_timestamp, 0))) + ' · ' + (activeLoan(loan) ? 'Active' : 'Settled') + '</small></span><strong>' + esc(money(loanBalance(loan))) + '<small>outstanding</small></strong></div>').join('') : '<p class="muted-note">This member has no previous advances.</p>';
+    const activeLoans = loans.map((loan, index) => ({loan,index})).filter(({loan}) => activeLoan(loan));
+    $('repayLoanSelect').innerHTML = activeLoans.map(({loan,index}) => '<option value="' + index + '">Advance ' + (index + 1) + ' · ' + esc(money(loanBalance(loan))) + ' outstanding</option>').join('');
+    $('interestLoanSelect').innerHTML = activeLoans.map(({loan,index}) => '<option value="' + index + '">Advance ' + (index + 1) + ' · ' + esc(money(loanBalance(loan))) + ' outstanding</option>').join('');
+    const preferred = int(preferredLoanIndex, -1);
+    if (activeLoans.some(item => item.index === preferred)) {
+      $('repayLoanSelect').value = String(preferred);
+      $('interestLoanSelect').value = String(preferred);
+    } else if (activeLoans.length) {
+      $('repayLoanSelect').value = String(activeLoans[0].index);
+      $('interestLoanSelect').value = String(activeLoans[0].index);
+    }
+    $('repayLoanSelect').disabled = activeLoans.length === 0;
+    $('interestLoanSelect').disabled = activeLoans.length === 0;
+    $('repayAmount').disabled = activeLoans.length === 0;
+    $('recordAdvanceRepayment').disabled = activeLoans.length === 0;
+    $('advanceAmount').value = '';
+    $('repayAmount').value = '';
+    clearFeedback('advanceIssueMsg'); clearFeedback('advanceRepayMsg'); clearFeedback('advanceInterestMsg');
+    $('issueAdvanceBtn').disabled = false;
+    $('advanceDialog').dataset.preferredLoanIndex = String(preferredLoanIndex);
+    renderAdvanceGuarantors();
+    updateAdvanceInterestPreview();
+  }
+  function renderAdvanceGuarantors() {
+    const member = selectedAdvanceMember();
+    const node = $('advanceGuarantorList');
+    if (!member || !node) return;
+    const amount = Math.max(0, Number($('advanceAmount').value) || 0);
+    const ownExpected = Math.max(5, int(member.weekly_amount, 5)) * BOX_COUNT;
+    const selected = new Set([...node.querySelectorAll('input:checked')].map(input => input.value));
+    if (amount <= ownExpected) { node.innerHTML = '<p class="muted-note">No guarantor is required at this amount.</p>'; return; }
+    const candidates = members.filter(other => other.firebaseKey !== member.firebaseKey);
+    if (!candidates.length) { node.innerHTML = '<p class="muted-note">No other member is available to act as a guarantor.</p>'; return; }
+    node.innerHTML = '<div class="guarantor-heading">Choose guarantors (their expected savings count as security)</div>' + candidates.map(other => {
+      const expected = Math.max(5, int(other.weekly_amount, 5)) * BOX_COUNT;
+      return '<label class="advance-guarantor-option"><input type="checkbox" class="advance-guarantor-check" value="' + esc(other.firebaseKey) + '" ' + (selected.has(other.firebaseKey) ? 'checked' : '') + '><span><b>' + esc(other.name) + '</b><small>ID ' + esc(other.id) + ' · expected ' + esc(money(expected)) + '</small></span></label>';
+    }).join('');
+  }
+  async function transactAdvanceRecord(member, updater, actionLabel) {
+    const memberId = String(member.id || '').trim();
+    const ref = await getCanonicalMemberRef(member);
+    const snapshot = await ref.once('value');
+    const value = snapshot.val();
+    if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('The member record could not be loaded. No changes were made.');
+    const seed = JSON.parse(JSON.stringify(value));
+    if (seed.id && String(seed.id) !== memberId) throw new Error('The selected member does not match this record.');
+    if (!seed.id) seed.id = memberId;
+    let calls = 0, abortReason = '';
+    const result = await ref.transaction(record => {
+      calls++;
+      let working = record;
+      if (!working || typeof working !== 'object' || Array.isArray(working)) {
+        if (calls !== 1) { abortReason = 'The record changed while saving. Refresh and retry.'; return; }
+        working = JSON.parse(JSON.stringify(seed));
+      }
+      if (String(working.id || memberId) !== memberId) { abortReason = 'The member ID no longer matches this record.'; return; }
+      working.id = memberId;
+      const updated = updater(working);
+      if (!updated) return;
+      working.last_updated = Math.floor(Date.now() / 1000);
+      working.updated_by = currentAdmin ? currentAdmin.name : 'Admin';
+      working.version = Math.max(0, int(working.version, 0)) + 1;
+      return working;
+    }, undefined, false);
+    if (!result.committed) throw new Error(abortReason || actionLabel + ' was not saved. Refresh and try again.');
+    await fetchMemberRecords();
+    const refreshed = members.find(item => item.id === memberId);
+    if (!refreshed) throw new Error(actionLabel + ' was saved, but the member could not be reloaded.');
+    return refreshed;
+  }
+  async function issueMemberAdvance() {
+    const button = $('issueAdvanceBtn');
+    button.disabled = true; clearFeedback('advanceIssueMsg');
+    try {
+      const member = selectedAdvanceMember();
+      if (!member) throw new Error('Choose a member.');
+      const amount = Number($('advanceAmount').value);
+      if (!Number.isFinite(amount) || amount <= 0) throw new Error('Enter an advance amount greater than zero.');
+      const ownExpected = Math.max(5, int(member.weekly_amount, 5)) * BOX_COUNT;
+      const selectedKeys = [...document.querySelectorAll('.advance-guarantor-check:checked')].map(input => input.value);
+      const guarantors = selectedKeys.map(key => {
+        const other = members.find(item => item.firebaseKey === key);
+        return other ? { id: other.id, name: other.name, expected: Math.max(5, int(other.weekly_amount, 5)) * BOX_COUNT } : null;
+      }).filter(Boolean);
+      const guarantorSavings = guarantors.reduce((sum, guarantor) => sum + guarantor.expected, 0);
+      if (amount > ownExpected && guarantors.length === 0) throw new Error('An advance above ' + money(ownExpected) + ' requires at least one guarantor.');
+      if (amount > ownExpected + guarantorSavings) throw new Error('The selected guarantors do not provide enough security. Add a guarantor or reduce the amount.');
+      const now = Math.floor(Date.now() / 1000);
+      const newLoan = {
+        amount,
+        remaining_principal: amount,
+        start_timestamp: now,
+        guarantors,
+        guarantor_expected_savings: guarantorSavings,
+        paid_weeks: [],
+        history: [],
+        active: true,
+        last_payment_date: '',
+        today_paid_amount: 0,
+        total_paid: 0,
+        interest_weeks: [],
+        total_interest_paid: 0
+      };
+      const updated = await transactAdvanceRecord(member, record => {
+        const loans = Array.isArray(record.loans) ? record.loans.slice() : (record.loans && typeof record.loans === 'object' ? Object.values(record.loans) : []);
+        loans.push(newLoan);
+        record.loans = loans;
+        return record;
+      }, 'Member advance');
+      $('advanceMemberSelect').value = updated.firebaseKey;
+      renderAdvanceDialog();
+      setFeedback('advanceIssueMsg', 'Advance of ' + money(amount) + ' recorded for ' + updated.name + '.', 'ok');
+    } catch (error) { setFeedback('advanceIssueMsg', error.message || 'Could not record the advance.', 'error'); }
+    finally { button.disabled = false; }
+  }
+  async function recordAdvanceRepayment() {
+    const button = $('recordAdvanceRepayment');
+    button.disabled = true; clearFeedback('advanceRepayMsg');
+    try {
+      const member = selectedAdvanceMember();
+      if (!member) throw new Error('Choose a member.');
+      const index = int($('repayLoanSelect').value, -1);
+      const payment = Number($('repayAmount').value);
+      const memberLoans = Array.isArray(member.loans) ? member.loans : (member.loans && typeof member.loans === 'object' ? Object.values(member.loans) : []);
+      const loanSource = memberLoans[index];
+      if (!loanSource || !activeLoan(loanSource)) throw new Error('Choose an active advance.');
+      const outstanding = loanBalance(loanSource);
+      if (!Number.isFinite(payment) || payment <= 0) throw new Error('Enter a repayment greater than zero.');
+      if (payment > outstanding + 0.000001) throw new Error('Repayment cannot be greater than the outstanding balance of ' + money(outstanding) + '.');
+      const now = Math.floor(Date.now() / 1000);
+      const todayIso = todayLocalDate();
+      const updated = await transactAdvanceRecord(member, record => {
+        const loans = Array.isArray(record.loans) ? record.loans.slice() : (record.loans && typeof record.loans === 'object' ? Object.values(record.loans) : []);
+        const loan = loans[index];
+        if (!loan || !activeLoan(loan)) return undefined;
+        const currentOutstanding = loanBalance(loan);
+        if (payment > currentOutstanding + 0.000001) return undefined;
+        if (String(loan.last_payment_date || '') !== todayIso) {
+          loan.today_paid_amount = 0;
+          loan.last_payment_date = todayIso;
+        }
+        if (!Array.isArray(loan.history)) loan.history = [];
+        loan.history.push({
+          remaining_principal: Number(loan.remaining_principal) || 0,
+          paid_weeks: Array.isArray(loan.paid_weeks) ? loan.paid_weeks.slice() : [],
+          active: loan.active !== false,
+          today_paid_amount: Number(loan.today_paid_amount) || 0,
+          total_paid: Number(loan.total_paid) || 0
+        });
+        loan.today_paid_amount = (Number(loan.today_paid_amount) || 0) + payment;
+        loan.total_paid = (Number(loan.total_paid) || 0) + payment;
+        loan.remaining_principal = Math.max(0, currentOutstanding - payment);
+        const targetWeek = Math.max(1, Math.min(51, Math.floor((now - int(loan.start_timestamp, now)) / WEEK_SECONDS)));
+        if (!Array.isArray(loan.paid_weeks)) loan.paid_weeks = [];
+        if (!loan.paid_weeks.includes(targetWeek)) loan.paid_weeks.push(targetWeek);
+        if (loan.remaining_principal <= 0.01) { loan.remaining_principal = 0; loan.active = false; }
+        loans[index] = loan;
+        record.loans = loans;
+        return record;
+      }, 'Advance repayment');
+      $('advanceMemberSelect').value = updated.firebaseKey;
+      renderAdvanceDialog();
+      setFeedback('advanceRepayMsg', 'Repayment of ' + money(payment) + ' recorded. New outstanding balance: ' + money(loanBalance((updated.loans || [])[index] || {})) + '.', 'ok');
+    } catch (error) { setFeedback('advanceRepayMsg', error.message || 'Could not record repayment.', 'error'); }
+    finally { button.disabled = selectedAdvanceMember() ? false : true; }
+  }
+
+  function updateAdvanceInterestPreview() {
+    const member = selectedAdvanceMember();
+    const info = $('advanceInterestInfo');
+    const button = $('recordAdvanceInterestBtn');
+    if (!member || !info || !button) return;
+    const loans = Array.isArray(member.loans) ? member.loans : (member.loans && typeof member.loans === 'object' ? Object.values(member.loans) : []);
+    const index = int($('interestLoanSelect').value, -1);
+    const loan = loans[index];
+    if (!loan || !activeLoan(loan)) {
+      info.innerHTML = '<b>No active advance selected</b><span>There is no current-week service charge to record.</span>';
+      button.disabled = true;
+      return;
+    }
+    const currentWeek = currentCycleWeek(member.cycle);
+    const startWeek = Math.max(1, cycleWeekForTimestamp(int(loan.start_timestamp, 0), member.cycle));
+    const interestWeeks = loanInterestWeeks(loan);
+    const existing = interestWeeks.find(item => item && int(item.week, -1) === currentWeek);
+    const outstanding = loanBalance(loan);
+    const amount = Math.round(outstanding * 0.005 * 100) / 100;
+    let reason = '';
+    if (currentWeek < 1) reason = 'The member’s cycle has not started yet.';
+    else if (currentWeek <= startWeek) reason = 'No service charge is due during the week the advance was issued.';
+    else if (existing && existing.paid === true) reason = 'The service charge for this cycle week has already been recorded.';
+    else if (outstanding <= 0.01) reason = 'This advance has no outstanding principal.';
+    info.innerHTML = '<b>Current cycle: ' + (currentWeek ? 'Week ' + currentWeek : 'Not started') + '</b><span>Advance issued: Week ' + startWeek + ' · Outstanding principal: ' + esc(money(outstanding)) + '</span><span>Service charge this week (0.5%): ' + esc(money(amount)) + '</span>' + (reason ? '<small>' + esc(reason) + '</small>' : '<small>This charge is recorded separately and does not reduce principal.</small>');
+    button.disabled = !!reason || amount <= 0;
+  }
+  async function recordAdvanceInterest() {
+    const button = $('recordAdvanceInterestBtn');
+    button.disabled = true; clearFeedback('advanceInterestMsg');
+    let abortReason = '';
+    let savedAmount = 0;
+    try {
+      const member = selectedAdvanceMember();
+      if (!member) throw new Error('Choose a member.');
+      const index = int($('interestLoanSelect').value, -1);
+      const memberLoans = Array.isArray(member.loans) ? member.loans : (member.loans && typeof member.loans === 'object' ? Object.values(member.loans) : []);
+      const sourceLoan = memberLoans[index];
+      if (!sourceLoan || !activeLoan(sourceLoan)) throw new Error('Choose an active advance.');
+      const now = Math.floor(Date.now() / 1000);
+      const currentWeek = currentCycleWeek(member.cycle);
+      const startWeek = Math.max(1, cycleWeekForTimestamp(int(sourceLoan.start_timestamp, 0), member.cycle));
+      if (currentWeek < 1) throw new Error('The member’s cycle has not started yet.');
+      if (currentWeek <= startWeek) throw new Error('No service charge is due during the week the advance was issued.');
+      const outstanding = loanBalance(sourceLoan);
+      const amount = Math.round(outstanding * 0.005 * 100) / 100;
+      if (outstanding <= 0.01 || amount <= 0) throw new Error('There is no service charge to record for this advance.');
+      const priorEntry = loanInterestWeeks(sourceLoan).find(item => item && int(item.week, -1) === currentWeek);
+      if (priorEntry && priorEntry.paid === true) throw new Error('The service charge for this cycle week has already been recorded.');
+      const updated = await transactAdvanceRecord(member, record => {
+        const loans = Array.isArray(record.loans) ? record.loans.slice() : (record.loans && typeof record.loans === 'object' ? Object.values(record.loans) : []);
+        const loan = loans[index];
+        if (!loan || !activeLoan(loan)) { abortReason = 'This advance is no longer active. Refresh and try again.'; return undefined; }
+        const currentOutstanding = loanBalance(loan);
+        if (currentOutstanding <= 0.01) { abortReason = 'This advance has no outstanding principal.'; return undefined; }
+        const currentAmount = Math.round(currentOutstanding * 0.005 * 100) / 100;
+        savedAmount = currentAmount;
+        if (currentWeek <= Math.max(1, cycleWeekForTimestamp(int(loan.start_timestamp, 0), member.cycle))) {
+          abortReason = 'No service charge is due during the week the advance was issued.'; return undefined;
+        }
+        const interestWeeks = loanInterestWeeks(loan);
+        let entry = interestWeeks.find(item => item && int(item.week, -1) === currentWeek);
+        if (entry && entry.paid === true) { abortReason = 'The service charge for this cycle week has already been recorded.'; return undefined; }
+        if (!Array.isArray(loan.history)) loan.history = [];
+        loan.history.push({
+          remaining_principal: Number(loan.remaining_principal) || 0,
+          paid_weeks: Array.isArray(loan.paid_weeks) ? loan.paid_weeks.slice() : [],
+          active: loan.active !== false,
+          total_paid: Number(loan.total_paid) || 0,
+          total_interest_paid: Number(loan.total_interest_paid) || 0,
+          interest_weeks: JSON.parse(JSON.stringify(interestWeeks))
+        });
+        if (entry) {
+          entry.paid = true;
+          entry.late = false;
+          entry.timestamp = now;
+          entry.actor_name = currentAdmin ? currentAdmin.name : 'Admin';
+        } else {
+          interestWeeks.push({
+            week: currentWeek,
+            interest_amount: currentAmount,
+            principal_at_time: currentOutstanding,
+            paid: true,
+            late: false,
+            timestamp: now,
+            actor_name: currentAdmin ? currentAdmin.name : 'Admin'
+          });
+        }
+        loan.interest_weeks = interestWeeks;
+        loan.total_interest_paid = (Number(loan.total_interest_paid) || 0) + currentAmount;
+        loans[index] = loan;
+        record.loans = loans;
+        return record;
+      }, 'Advance service charge');
+      $('advanceMemberSelect').value = updated.firebaseKey;
+      renderAdvanceDialog(index);
+      setFeedback('advanceInterestMsg', 'Service charge of ' + money(savedAmount || amount) + ' recorded for cycle Week ' + currentWeek + '. The outstanding principal was not changed.', 'ok');
+    } catch (error) {
+      setFeedback('advanceInterestMsg', abortReason || error.message || 'Could not record the service charge.', 'error');
+      updateAdvanceInterestPreview();
+    } finally {
+      updateAdvanceInterestPreview();
+    }
+  }
 
   async function loadAdmins() {
     try {
