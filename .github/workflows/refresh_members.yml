@@ -318,6 +318,19 @@ jobs:
                   raw.get("id") or key
               )
 
+              member["group_id"] = str(raw.get("group_id", "") or "")
+              raw_group_ids = raw.get("group_member_ids", [])
+              if isinstance(raw_group_ids, dict):
+                  raw_group_ids = list(raw_group_ids.values())
+              if not isinstance(raw_group_ids, list):
+                  raw_group_ids = []
+              linked_ids = []
+              for linked_id in raw_group_ids:
+                  linked_id = str(linked_id or "").strip()
+                  if linked_id and linked_id != member["id"] and linked_id not in linked_ids:
+                      linked_ids.append(linked_id)
+              member["group_member_ids"] = linked_ids
+
               member["name"] = str(
                   raw.get("name", "")
               )
@@ -371,7 +384,7 @@ jobs:
               "/* AUTO-GENERATED FROM LGSE FIREBASE. DO NOT EDIT. */\n"
               "/* Updated: " + stamp + " */\n"
               "/* Members: " + str(len(members)) + " */\n"
-              "/* Fields: id, name, phone, cycle, weekly_amount, marks */\n"
+              "/* Fields: id, group_id, group_member_ids, name, phone, cycle, weekly_amount, marks */\n"
               "window.LGSE_MEMBERS = " + members_json + ";\n"
               "window.LGSE_MEMBERS_UPDATED_AT = "
               + json.dumps(stamp)
