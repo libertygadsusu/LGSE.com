@@ -192,3 +192,15 @@ footer a { color:#5d7465; }
   .hit { background:#fff; }
   .topbar .session { background:#f7faf7; }
 }
+
+/* Contribution-cycle month selector: active cycles first, optional full calendar. */
+.cycle-show-all-toggle {
+  display:flex !important; align-items:center; gap:8px; margin-top:9px !important;
+  color:#607568 !important; font-size:.76rem !important; font-weight:700 !important;
+  cursor:pointer; user-select:none;
+}
+.cycle-show-all-toggle input {
+  width:16px !important; min-width:16px !important; min-height:16px !important;
+  margin:0; accent-color:#236b4d; cursor:pointer;
+}
+#cycleMonthSelect:disabled { opacity:.72; cursor:not-allowed; }

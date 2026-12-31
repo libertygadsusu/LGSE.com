@@ -81,6 +81,10 @@
     const sequenceSnapshot = await db.ref('settings/next_member_id').once('value');
     nextMemberSequence = Math.max(0, int(sequenceSnapshot.val(), 0));
     populateCycleOptions();
+    if ($('cycleManagerDialog').open) {
+      const selected = populateCycleManagerMonths($('cycleMonthSelect').value);
+      if (selected) renderCycleManager();
+    }
     renderOverview(); renderDirectory(); renderRecentMembers(); fillMemberSelects(); updateMemberIdPreview(); renderAdvancesPage();
     if ($('page-collectors') && !$('collectorFromDate').value && !$('collectorToDate').value) { const today = todayDisplay(); $('collectorFromDate').value = today; $('collectorToDate').value = today; }
   }
@@ -144,6 +148,10 @@
   $('weekCyclesBtn').addEventListener('click', openCycleManager);
   $('closeCycleManager').addEventListener('click', () => $('cycleManagerDialog').close());
   $('cycleMonthSelect').addEventListener('change', renderCycleManager);
+  $('showUnusedCycleMonths').addEventListener('change', () => {
+    populateCycleManagerMonths($('cycleMonthSelect').value);
+    renderCycleManager();
+  });
   $('saveCycleStartDate').addEventListener('click', saveCycleStartDate);
   attachDateInputFormatting($('cycleStartDate'));
   $('newAdvanceBtn').addEventListener('click', () => openAdvanceDialog());
@@ -1146,11 +1154,54 @@
     if (nowSec < start) start = firstSaturdayUTC(currentYear - 1, monthNumber);
     return start;
   }
-  function openCycleManager() {
+  function getRegisteredCycleNames() {
+    const registered = new Set(members
+      .map(member => String(member.cycle || '').trim().toLowerCase())
+      .filter(Boolean));
+    return [
+      ...MONTHS.filter(month => registered.has(month)),
+      ...[...registered].filter(cycle => !MONTHS.includes(cycle)).sort((a, b) => a.localeCompare(b))
+    ];
+  }
+
+  function populateCycleManagerMonths(preferredMonth = '') {
     const select = $('cycleMonthSelect');
-    select.innerHTML = MONTHS.map(month => '<option value="' + esc(month) + '">' + esc(monthLabel(month)) + '</option>').join('');
-    select.value = MONTHS[new Date().getMonth()];
-    renderCycleManager();
+    const showAll = $('showUnusedCycleMonths').checked;
+    const registeredCycles = getRegisteredCycleNames();
+    const options = showAll
+      ? [...MONTHS, ...registeredCycles.filter(cycle => !MONTHS.includes(cycle))]
+      : registeredCycles;
+    const previous = String(preferredMonth || select.value || '').toLowerCase();
+
+    if (!options.length) {
+      select.innerHTML = '<option value="">No registered member cycles</option>';
+      select.disabled = true;
+      $('cycleStartDate').disabled = true;
+      $('saveCycleStartDate').disabled = true;
+      $('cycleCurrentSummary').textContent = 'No active contribution months are registered yet. Turn on “Show months without registered members” to configure a month before registration.';
+      $('cycleWeekGrid').innerHTML = '';
+      return '';
+    }
+
+    select.disabled = false;
+    $('cycleStartDate').disabled = false;
+    $('saveCycleStartDate').disabled = false;
+    select.innerHTML = options.map(month => {
+      const count = members.filter(member => String(member.cycle || '').trim().toLowerCase() === month).length;
+      const suffix = count > 0 ? ' · ' + count + ' member' + (count === 1 ? '' : 's') : ' · not in use';
+      return '<option value="' + esc(month) + '">' + esc(monthLabel(month) + suffix) + '</option>';
+    }).join('');
+
+    const currentMonth = MONTHS[new Date().getMonth()];
+    const chosen = options.includes(previous) ? previous
+      : (options.includes(currentMonth) ? currentMonth : options[0]);
+    select.value = chosen;
+    return chosen;
+  }
+
+  function openCycleManager() {
+    const selected = populateCycleManagerMonths($('cycleMonthSelect').value);
+    if (selected) renderCycleManager();
     $('cycleManagerDialog').showModal();
   }
   function renderCycleManager() {

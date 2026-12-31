@@ -471,3 +471,25 @@ footer a { color: #315c49 !important; }
 .lock-status { color: #2b704c !important; background: #e8f2e6 !important; border-color: #c9ddc6 !important; }
 .lock-status.warn { color: #87632d !important; background: #f7efd9 !important; border-color: #e5d2a6 !important; }
 .lock-status.err { color: #a74740 !important; background: #f8e9e5 !important; border-color: #e8c9c2 !important; }
+
+/* Cycle calendar month filter: compact and consistent with the admin palette. */
+.cycle-show-all-toggle {
+  display:flex !important;
+  align-items:center;
+  gap:8px;
+  margin-top:9px !important;
+  color:#607568 !important;
+  font-size:.76rem !important;
+  font-weight:700 !important;
+  cursor:pointer;
+  user-select:none;
+}
+.cycle-show-all-toggle input {
+  width:16px !important;
+  min-width:16px !important;
+  min-height:16px !important;
+  margin:0;
+  accent-color:#236b4d;
+  cursor:pointer;
+}
+#cycleMonthSelect:disabled { opacity:.72; cursor:not-allowed; }
