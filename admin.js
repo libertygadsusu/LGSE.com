@@ -6,6 +6,7 @@
   const statusBox = $('globalStatus');
   let app, auth, db, currentAdmin = null, currentMember = null;
   let members = [], memberByKey = new Map(), admins = [];
+  let selectedAdvanceGuarantorKeys = new Set();
   let registrationSaved = false;
   let cycleSettings = {};
   let nextMemberSequence = 0;
@@ -250,8 +251,9 @@
   attachDateInputFormatting($('cycleStartDate'));
   $('newAdvanceBtn').addEventListener('click', () => openAdvanceDialog());
   $('closeAdvanceDialog').addEventListener('click', () => $('advanceDialog').close());
-  $('advanceMemberSelect').addEventListener('change', () => renderAdvanceDialog());
+  $('advanceMemberSelect').addEventListener('change', () => { selectedAdvanceGuarantorKeys.clear(); $('advanceGuarantorSearch').value = ''; renderAdvanceDialog(); });
   $('advanceAmount').addEventListener('input', renderAdvanceGuarantors);
+  $('advanceGuarantorSearch').addEventListener('input', renderAdvanceGuarantors);
   $('issueAdvanceBtn').addEventListener('click', issueMemberAdvance);
   $('recordAdvanceRepayment').addEventListener('click', recordAdvanceRepayment);
   $('interestLoanSelect').addEventListener('change', updateAdvanceInterestPreview);
@@ -1481,6 +1483,14 @@
   function loanBalance(loan) { return Math.max(0, Number(loan.remaining_principal ?? loan.amount ?? 0) || 0); }
   function loanTotalPaid(loan) { return Math.max(0, Number(loan.total_paid) || 0); }
   function loanTotalInterestPaid(loan) { return Math.max(0, Number(loan.total_interest_paid) || 0); }
+  function loanGuarantors(loan) {
+    const value = loan && loan.guarantors;
+    return Array.isArray(value) ? value.filter(Boolean) : (value && typeof value === 'object' ? Object.values(value).filter(Boolean) : []);
+  }
+  function loanGuarantorSummary(loan) {
+    const guarantors = loanGuarantors(loan);
+    return guarantors.length ? guarantors.map(item => String(item.name || 'Member') + ' (ID ' + String(item.id || '—') + ')').join(', ') : 'None — member covered by own expected savings';
+  }
   function loanInterestWeeks(loan) {
     return Array.isArray(loan && loan.interest_weeks) ? loan.interest_weeks.filter(Boolean) :
       (loan && loan.interest_weeks && typeof loan.interest_weeks === 'object' ? Object.values(loan.interest_weeks).filter(Boolean) : []);
@@ -1524,6 +1534,7 @@
       tr.innerHTML = '<td><b>' + esc(member.name) + '</b><small>' + esc(memberIdentity) + '</small></td>' +
         '<td>' + esc(dateToDMYFromTimestamp(int(loan.start_timestamp, 0))) + '</td>' +
         '<td>' + esc(money(loan.amount)) + '</td>' +
+        '<td class="advance-guarantor-summary-cell"><small>' + esc(loanGuarantorSummary(loan)) + '</small></td>' +
         '<td>' + esc(money(loanTotalPaid(loan))) + '</td>' +
         '<td>' + esc(money(loanTotalInterestPaid(loan))) + '</td>' +
         '<td class="c-gold"><b>' + esc(money(loanBalance(loan))) + '</b></td>' +
@@ -1534,6 +1545,7 @@
     body.querySelectorAll('[data-member-key]').forEach(button => button.addEventListener('click', () => openAdvanceDialog(button.dataset.memberKey, int(button.dataset.loanIndex, -1))));
   }
   function openAdvanceDialog(memberKey = '', selectedLoanIndex = -1) {
+    selectedAdvanceGuarantorKeys.clear();
     const select = $('advanceMemberSelect');
     select.innerHTML = members.map(member => {
       const identity = member.group_id ? 'Group ' + member.group_id + ' · IDs ' + [member.id, ...(member.group_member_ids || [])].join(', ') : 'ID ' + member.id;
@@ -1548,14 +1560,29 @@
   function selectedAdvanceMember() {
     return members.find(member => member.firebaseKey === $('advanceMemberSelect').value) || null;
   }
+  function expectedAdvanceSavings(member) {
+    return Math.max(5, int(member && member.weekly_amount, 5)) * BOX_COUNT;
+  }
+  function advanceMemberIdentity(member) {
+    if (!member) return '';
+    const ids = [member.id, ...(member.group_member_ids || [])].map(value => String(value || '').trim()).filter(Boolean);
+    return member.group_id ? 'Group ' + member.group_id + ' · IDs ' + ids.join(', ') : 'ID ' + (ids.join(', ') || member.id);
+  }
+  function selectedAdvanceGuarantors() {
+    return [...selectedAdvanceGuarantorKeys].map(key => members.find(item => item.firebaseKey === key)).filter(Boolean).map(other => ({
+      id: other.id,
+      name: other.name,
+      expected: expectedAdvanceSavings(other)
+    }));
+  }
   function renderAdvanceDialog(preferredLoanIndex = -1) {
     const member = selectedAdvanceMember();
     if (!member) return;
-    const ownExpected = Math.max(5, int(member.weekly_amount, 5)) * BOX_COUNT;
-    $('advanceMemberInfo').innerHTML = '<b>' + esc(member.name) + '</b><span>Weekly contribution: ' + esc(money(member.weekly_amount)) + ' · Expected 51-week savings: ' + esc(money(ownExpected)) + '</span>';
+    const ownExpected = expectedAdvanceSavings(member);
+    $('advanceMemberInfo').innerHTML = '<b>' + esc(member.name) + '</b><span>' + esc(advanceMemberIdentity(member)) + '</span><span>Weekly contribution: ' + esc(money(member.weekly_amount)) + ' · Expected 51-week savings: ' + esc(money(ownExpected)) + '</span>';
     const loans = member.loans || [];
     const list = $('advanceLoanList');
-    list.innerHTML = loans.length ? loans.map((loan, index) => '<div class="advance-loan-row"><span><b>Advance ' + (index + 1) + '</b><small>Started ' + esc(dateToDMYFromTimestamp(int(loan.start_timestamp, 0))) + ' · ' + (activeLoan(loan) ? 'Active' : 'Settled') + '</small></span><strong>' + esc(money(loanBalance(loan))) + '<small>outstanding</small></strong></div>').join('') : '<p class="muted-note">This member has no previous advances.</p>';
+    list.innerHTML = loans.length ? loans.map((loan, index) => '<div class="advance-loan-row"><span><b>Advance ' + (index + 1) + '</b><small>Started ' + esc(dateToDMYFromTimestamp(int(loan.start_timestamp, 0))) + ' · ' + (activeLoan(loan) ? 'Active' : 'Settled') + '</small><small>Additional members: ' + esc(loanGuarantorSummary(loan)) + '</small></span><strong>' + esc(money(loanBalance(loan))) + '<small>outstanding</small></strong></div>').join('') : '<p class="muted-note">This member has no previous advances.</p>';
     const activeLoans = loans.map((loan, index) => ({loan,index})).filter(({loan}) => activeLoan(loan));
     $('repayLoanSelect').innerHTML = activeLoans.map(({loan,index}) => '<option value="' + index + '">Advance ' + (index + 1) + ' · ' + esc(money(loanBalance(loan))) + ' outstanding</option>').join('');
     $('interestLoanSelect').innerHTML = activeLoans.map(({loan,index}) => '<option value="' + index + '">Advance ' + (index + 1) + ' · ' + esc(money(loanBalance(loan))) + ' outstanding</option>').join('');
@@ -1573,26 +1600,94 @@
     $('recordAdvanceRepayment').disabled = activeLoans.length === 0;
     $('advanceAmount').value = '';
     $('repayAmount').value = '';
+    $('advanceGuarantorSearch').value = '';
     clearFeedback('advanceIssueMsg'); clearFeedback('advanceRepayMsg'); clearFeedback('advanceInterestMsg');
-    $('issueAdvanceBtn').disabled = false;
     $('advanceDialog').dataset.preferredLoanIndex = String(preferredLoanIndex);
     renderAdvanceGuarantors();
     updateAdvanceInterestPreview();
   }
+  function updateAdvanceCoverageSummary() {
+    const member = selectedAdvanceMember();
+    const summary = $('advanceCoverageSummary');
+    const issueButton = $('issueAdvanceBtn');
+    if (!member || !summary || !issueButton) return;
+    const amount = Math.max(0, Number($('advanceAmount').value) || 0);
+    const ownExpected = expectedAdvanceSavings(member);
+    const shortfall = Math.max(0, amount - ownExpected);
+    const guarantors = selectedAdvanceGuarantors();
+    const additionalCover = guarantors.reduce((sum, item) => sum + item.expected, 0);
+    const remaining = Math.max(0, shortfall - additionalCover);
+    const totalCover = ownExpected + additionalCover;
+    let statusClass = 'covered';
+    let statusText = 'No additional members required. The member’s expected savings cover this amount.';
+    if (amount <= 0) {
+      statusClass = 'waiting';
+      statusText = 'Enter the advance amount to calculate the required cover.';
+    } else if (shortfall > 0 && remaining > 0) {
+      statusClass = 'needed';
+      statusText = 'Additional cover needed: ' + money(remaining) + '. Select more members to cover the shortfall.';
+    } else if (shortfall > 0) {
+      statusClass = 'covered';
+      statusText = 'Coverage complete. The selected members cover the full shortfall.';
+    }
+    summary.innerHTML = '<div class="advance-cover-heading"><span>ADVANCE COVER CHECK</span><b class="advance-cover-state ' + statusClass + '">' + (statusClass === 'covered' ? 'Covered' : statusClass === 'needed' ? 'More members needed' : 'Waiting for amount') + '</b></div>' +
+      '<div class="advance-cover-stats">' +
+      '<div><small>Requested advance</small><b>' + esc(money(amount)) + '</b></div>' +
+      '<div><small>Member expected savings</small><b>' + esc(money(ownExpected)) + '</b></div>' +
+      '<div><small>Shortfall to cover</small><b>' + esc(money(shortfall)) + '</b></div>' +
+      '<div><small>Additional members cover</small><b>' + esc(money(additionalCover)) + '</b></div>' +
+      '</div><div class="advance-cover-progress"><div><span>Combined security</span><b>' + esc(money(totalCover)) + ' / ' + esc(money(amount)) + '</b></div><span class="advance-cover-track"><i style="width:' + (amount > 0 ? Math.min(100, totalCover / amount * 100) : 0) + '%"></i></span></div>' +
+      '<p class="advance-cover-message ' + statusClass + '">' + esc(statusText) + '</p>';
+    issueButton.disabled = !(amount > 0 && remaining <= 0);
+    $('advanceGuarantorSearchWrap').classList.toggle('hidden', shortfall <= 0);
+  }
   function renderAdvanceGuarantors() {
     const member = selectedAdvanceMember();
     const node = $('advanceGuarantorList');
-    if (!member || !node) return;
+    const selectedNode = $('advanceSelectedGuarantorList');
+    if (!member || !node || !selectedNode) return;
     const amount = Math.max(0, Number($('advanceAmount').value) || 0);
-    const ownExpected = Math.max(5, int(member.weekly_amount, 5)) * BOX_COUNT;
-    const selected = new Set([...node.querySelectorAll('input:checked')].map(input => input.value));
-    if (amount <= ownExpected) { node.innerHTML = '<p class="muted-note">No guarantor is required at this amount.</p>'; return; }
-    const candidates = members.filter(other => other.firebaseKey !== member.firebaseKey);
-    if (!candidates.length) { node.innerHTML = '<p class="muted-note">No other member is available to act as a guarantor.</p>'; return; }
-    node.innerHTML = '<div class="guarantor-heading">Choose guarantors (their expected savings count as security)</div>' + candidates.map(other => {
-      const expected = Math.max(5, int(other.weekly_amount, 5)) * BOX_COUNT;
-      return '<label class="advance-guarantor-option"><input type="checkbox" class="advance-guarantor-check" value="' + esc(other.firebaseKey) + '" ' + (selected.has(other.firebaseKey) ? 'checked' : '') + '><span><b>' + esc(other.name) + '</b><small>ID ' + esc(other.id) + ' · expected ' + esc(money(expected)) + '</small></span></label>';
+    const ownExpected = expectedAdvanceSavings(member);
+    const shortfall = Math.max(0, amount - ownExpected);
+    if (shortfall <= 0) {
+      selectedAdvanceGuarantorKeys.clear();
+      selectedNode.innerHTML = '';
+      node.innerHTML = '<p class="muted-note">No additional member is needed for this amount. Additional member selection will appear automatically when the requested advance exceeds ' + esc(money(ownExpected)) + '.</p>';
+      updateAdvanceCoverageSummary();
+      return;
+    }
+    const selectedMembers = [...selectedAdvanceGuarantorKeys].map(key => members.find(item => item.firebaseKey === key)).filter(Boolean);
+    selectedNode.innerHTML = selectedMembers.length ? '<div class="advance-selected-title">Selected supporting members <span>' + selectedMembers.length + ' selected</span></div>' + selectedMembers.map(other => {
+      return '<div class="advance-selected-row"><span><b>' + esc(other.name) + '</b><small>' + esc(advanceMemberIdentity(other)) + ' · ' + esc(money(expectedAdvanceSavings(other))) + ' expected savings</small></span><button type="button" class="advance-remove-guarantor" data-guarantor-key="' + esc(other.firebaseKey) + '" aria-label="Remove ' + esc(other.name) + '">Remove</button></div>';
+    }).join('') : '<p class="muted-note">No additional members selected yet.</p>';
+    selectedNode.querySelectorAll('[data-guarantor-key]').forEach(button => button.addEventListener('click', () => {
+      selectedAdvanceGuarantorKeys.delete(button.dataset.guarantorKey);
+      renderAdvanceGuarantors();
+    }));
+
+    const query = String($('advanceGuarantorSearch').value || '').trim().toLowerCase();
+    const candidates = members.filter(other => {
+      if (other.firebaseKey === member.firebaseKey || selectedAdvanceGuarantorKeys.has(other.firebaseKey)) return false;
+      const ids = [other.id, other.group_id, ...(other.group_member_ids || [])].map(value => String(value || '').toLowerCase());
+      const searchable = [other.name, ...ids].join(' ').toLowerCase();
+      return !query || searchable.includes(query);
+    });
+    if (!candidates.length) {
+      node.innerHTML = '<p class="muted-note">No more members match this search. Search using a member name, member ID or group ID, or clear the search to see all available members.</p>';
+      updateAdvanceCoverageSummary();
+      return;
+    }
+    node.innerHTML = '<div class="guarantor-heading">Available additional members — select members whose expected 51-week savings cover the shortfall (' + esc(money(shortfall)) + '). A group card counts as one member record.</div>' + candidates.map(other => {
+      const expected = expectedAdvanceSavings(other);
+      const identity = advanceMemberIdentity(other);
+      return '<label class="advance-guarantor-option"><input type="checkbox" class="advance-guarantor-check" value="' + esc(other.firebaseKey) + '"><span><b>' + esc(other.name) + '</b><small>' + esc(identity) + ' · expected savings ' + esc(money(expected)) + '</small></span><strong>' + esc(money(expected)) + '</strong></label>';
     }).join('');
+    node.querySelectorAll('.advance-guarantor-check').forEach(input => input.addEventListener('change', () => {
+      if (input.checked) selectedAdvanceGuarantorKeys.add(input.value);
+      else selectedAdvanceGuarantorKeys.delete(input.value);
+      renderAdvanceGuarantors();
+    }));
+    updateAdvanceCoverageSummary();
   }
   async function transactAdvanceRecord(member, updater, actionLabel) {
     const memberId = String(member.id || '').trim();
@@ -1634,17 +1729,15 @@
       if (!member) throw new Error('Choose a member.');
       const amount = Number($('advanceAmount').value);
       if (!Number.isFinite(amount) || amount <= 0) throw new Error('Enter an advance amount greater than zero.');
-      const ownExpected = Math.max(5, int(member.weekly_amount, 5)) * BOX_COUNT;
-      const selectedKeys = [...document.querySelectorAll('.advance-guarantor-check:checked')].map(input => input.value);
-      const guarantors = selectedKeys.map(key => {
-        const other = members.find(item => item.firebaseKey === key);
-        return other ? { id: other.id, name: other.name, expected: Math.max(5, int(other.weekly_amount, 5)) * BOX_COUNT } : null;
-      }).filter(Boolean);
+      const ownExpected = expectedAdvanceSavings(member);
+      const shortfall = Math.max(0, amount - ownExpected);
+      const guarantors = shortfall > 0 ? selectedAdvanceGuarantors() : [];
       const guarantorSavings = guarantors.reduce((sum, guarantor) => sum + guarantor.expected, 0);
-      if (amount > ownExpected && guarantors.length === 0) throw new Error('An advance above ' + money(ownExpected) + ' requires at least one guarantor.');
-      if (amount > ownExpected + guarantorSavings) throw new Error('The selected guarantors do not provide enough security. Add a guarantor or reduce the amount.');
-      const guarantorNames = guarantors.length ? ' Guarantors: ' + guarantors.map(item => item.name + ' (ID ' + item.id + ')').join(', ') + '.' : '';
-      if (!await confirmAction('Confirm member advance', 'Issue ' + money(amount) + ' to ' + member.name + ' (ID ' + member.id + ')?' + guarantorNames + ' This will create a new outstanding advance record.', 'Issue advance')) return;
+      const remainingShortfall = Math.max(0, shortfall - guarantorSavings);
+      if (shortfall > 0 && guarantors.length === 0) throw new Error('This advance is ' + money(shortfall) + ' above the member’s expected savings. Add additional members to cover the shortfall.');
+      if (remainingShortfall > 0) throw new Error('The selected additional members leave a shortfall of ' + money(remainingShortfall) + '. Add more members or reduce the advance amount.');
+      const guarantorNames = guarantors.length ? ' Additional members: ' + guarantors.map(item => item.name + ' (ID ' + item.id + ')').join(', ') + '. Their expected savings cover ' + money(guarantorSavings) + ' of the ' + money(shortfall) + ' shortfall.' : '';
+      if (!await confirmAction('Confirm member advance', 'Issue ' + money(amount) + ' to ' + member.name + ' (ID ' + member.id + ')? Member expected savings: ' + money(ownExpected) + '. Shortfall: ' + money(shortfall) + '.' + guarantorNames + ' This will create a new outstanding advance record.', 'Issue advance')) return;
       const now = Math.floor(Date.now() / 1000);
       const newLoan = {
         amount,
@@ -1671,7 +1764,7 @@
       renderAdvanceDialog();
       setFeedback('advanceIssueMsg', 'Advance of ' + money(amount) + ' recorded for ' + updated.name + '.', 'ok');
     } catch (error) { setFeedback('advanceIssueMsg', error.message || 'Could not record the advance.', 'error'); }
-    finally { button.disabled = false; }
+    finally { updateAdvanceCoverageSummary(); }
   }
   async function recordAdvanceRepayment() {
     const button = $('recordAdvanceRepayment');

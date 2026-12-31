@@ -588,3 +588,59 @@ footer a { color: #315c49 !important; }
   .action-confirm-actions { flex-direction:column-reverse; }
   .action-confirm-actions button { width:100%; }
 }
+
+/* Member advance: explicit savings shortfall and additional-member coverage. */
+.advance-cover-summary {
+  display:grid;
+  gap:12px;
+  margin:14px 0 12px;
+  padding:16px;
+  border:1px solid #d9d0bd;
+  border-radius:16px;
+  color:#354d3d;
+  background:linear-gradient(145deg,#fffaf0,#f0f3e9);
+  box-shadow:0 8px 22px rgba(42,61,44,.06);
+}
+.advance-cover-heading { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; }
+.advance-cover-heading>span { color:#667568; font-size:.7rem; font-weight:900; letter-spacing:.1em; }
+.advance-cover-state { display:inline-flex; align-items:center; padding:6px 10px; border:1px solid #d3dccd; border-radius:999px; color:#315b43; background:#e8f0e4; font-size:.7rem; font-weight:850; }
+.advance-cover-state.needed { border-color:#e5c58d; color:#80551b; background:#fff0d5; }
+.advance-cover-state.waiting { border-color:#d9d8d0; color:#68756a; background:#efeee7; }
+.advance-cover-stats { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.advance-cover-stats>div { display:grid; gap:4px; min-width:0; padding:10px 11px; border:1px solid rgba(98,119,96,.14); border-radius:11px; background:rgba(255,255,255,.72); }
+.advance-cover-stats small { color:#758174; font-size:.68rem; line-height:1.35; }
+.advance-cover-stats b { color:#294a38; font-size:.9rem; overflow-wrap:anywhere; }
+.advance-cover-stats>div:nth-child(3) b { color:#94621e; }
+.advance-cover-progress { display:grid; gap:7px; }
+.advance-cover-progress>div { display:flex; justify-content:space-between; gap:10px; color:#637267; font-size:.72rem; }
+.advance-cover-progress>div b { color:#355340; }
+.advance-cover-track { display:block; height:9px; overflow:hidden; border-radius:999px; background:#e0e3d8; }
+.advance-cover-track i { display:block; height:100%; border-radius:inherit; background:linear-gradient(90deg,#9c7a3b,#377b55); transition:width .18s ease; }
+.advance-cover-message { margin:0; padding:10px 12px; border-radius:10px; color:#315b43; background:#e8f0e4; font-size:.76rem; font-weight:750; line-height:1.45; }
+.advance-cover-message.needed { color:#80551b; background:#fff0d5; }
+.advance-cover-message.waiting { color:#66756a; background:#efeee7; }
+.advance-guarantor-search { margin:14px 0 8px; }
+.advance-guarantor-search label { display:block; margin-bottom:6px; color:#40584a; font-size:.78rem; font-weight:800; }
+.advance-guarantor-search input { width:100%; min-height:44px; padding:10px 12px; border:1px solid #cbd9cf; border-radius:10px; background:#fffdf8; color:#2d4337; font:inherit; }
+.advance-guarantor-list { max-height:310px; overflow:auto; padding:2px; }
+.advance-guarantor-option { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:10px; }
+.advance-guarantor-option>span { min-width:0; }
+.advance-guarantor-option>strong { color:#8a682b; font-size:.76rem; white-space:nowrap; }
+.advance-guarantor-option input { width:18px; height:18px; accent-color:#286747; }
+#issueAdvanceBtn:disabled { cursor:not-allowed; opacity:.48; filter:saturate(.55); }
+@media(max-width:560px) {
+  .advance-cover-stats { grid-template-columns:1fr 1fr; }
+  .advance-cover-stats b { font-size:.82rem; }
+  .advance-guarantor-option { grid-template-columns:auto minmax(0,1fr); }
+  .advance-guarantor-option>strong { grid-column:2; }
+}
+.advance-selected-guarantors { display:grid; gap:7px; margin:10px 0; }
+.advance-selected-title { display:flex; align-items:center; justify-content:space-between; gap:10px; color:#31543d; font-size:.77rem; font-weight:850; }
+.advance-selected-title span { color:#7c6a43; font-size:.7rem; }
+.advance-selected-row { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:10px 12px; border:1px solid #cbdcc8; border-radius:11px; background:#edf5e9; }
+.advance-selected-row span { display:grid; gap:3px; min-width:0; }
+.advance-selected-row b { color:#2f503a; font-size:.8rem; }
+.advance-selected-row small { color:#70806f; font-size:.68rem; line-height:1.4; }
+.advance-remove-guarantor { flex:0 0 auto; padding:6px 9px; border:1px solid #d6c5a6; border-radius:8px; color:#805d29; background:#fff7e8; font:inherit; font-size:.68rem; font-weight:800; cursor:pointer; }
+.advance-guarantor-summary-cell { min-width:150px; max-width:260px; color:#68786b; font-size:.72rem; line-height:1.45; }
+.advance-guarantor-summary-cell small { display:block; white-space:normal; }
