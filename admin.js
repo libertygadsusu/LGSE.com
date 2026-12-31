@@ -163,14 +163,23 @@
     const currentFilter = cycleFilter.value || 'all';
     const currentAudience = smsAudience.value || 'all';
     const currentNewCycle = newCycle.value || 'december';
-    const cycles = [...new Set([...MONTHS, ...members.map(member => member.cycle).filter(Boolean)])];
-    const options = cycles.map(cycle => ({ value:cycle, label:monthLabel(cycle) }));
-    cycleFilter.innerHTML = '<option value="all">All cycles</option>' + options.map(item => '<option value="' + esc(item.value) + '">' + esc(item.label) + ' cycle</option>').join('');
-    smsAudience.innerHTML = '<option value="all">All members with a valid phone</option>' + options.map(item => '<option value="' + esc(item.value) + '">' + esc(item.label) + ' cycle members</option>').join('') + '<option value="single">One member</option>';
-    newCycle.innerHTML = options.map(item => '<option value="' + esc(item.value) + '">' + esc(item.label) + '</option>').join('');
-    cycleFilter.value = cycles.includes(currentFilter) ? currentFilter : 'all';
-    smsAudience.value = currentAudience === 'single' || currentAudience === 'all' || cycles.includes(currentAudience) ? currentAudience : 'all';
-    newCycle.value = cycles.includes(currentNewCycle) ? currentNewCycle : 'december';
+    const registeredSet = new Set(members.map(member => String(member.cycle || '').toLowerCase()).filter(Boolean));
+    // Keep browsing and SMS filters focused on cycles that actually have members.
+    // Registration still offers all twelve months so a new cycle can be started
+    // whenever the enterprise begins accepting members in another month.
+    const registeredCycles = [
+      ...MONTHS.filter(month => registeredSet.has(month)),
+      ...[...registeredSet].filter(cycle => !MONTHS.includes(cycle)).sort()
+    ];
+    const availableCycles = [...new Set([...MONTHS, ...members.map(member => member.cycle).filter(Boolean)])];
+    const usedOptions = registeredCycles.map(cycle => ({ value:cycle, label:monthLabel(cycle) }));
+    const availableOptions = availableCycles.map(cycle => ({ value:cycle, label:monthLabel(cycle) }));
+    cycleFilter.innerHTML = '<option value="all">All cycles</option>' + usedOptions.map(item => '<option value="' + esc(item.value) + '">' + esc(item.label) + ' cycle</option>').join('');
+    smsAudience.innerHTML = '<option value="all">All members with a valid phone</option>' + usedOptions.map(item => '<option value="' + esc(item.value) + '">' + esc(item.label) + ' cycle members</option>').join('') + '<option value="single">One member</option>';
+    newCycle.innerHTML = availableOptions.map(item => '<option value="' + esc(item.value) + '">' + esc(item.label) + '</option>').join('');
+    cycleFilter.value = registeredCycles.includes(currentFilter) ? currentFilter : 'all';
+    smsAudience.value = currentAudience === 'single' || currentAudience === 'all' || registeredCycles.includes(currentAudience) ? currentAudience : 'all';
+    newCycle.value = availableCycles.includes(currentNewCycle) ? currentNewCycle : 'december';
   }
 
   function renderOverview() {
