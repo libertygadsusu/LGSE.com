@@ -66,11 +66,13 @@ firebase functions:secrets:set ARKESEL_SENDER_ID
 
 Use the same approved Arkesel sender ID configured for the working app: `LIBERTYSUSU` (maximum 11 characters). The API key and sender ID stay in Firebase Secret Manager; never paste them into the website code or public repository. The live function uses the same Arkesel `send-sms` and `check-balance` endpoints as the app. There is no sandbox mode in this deployment.
 
-Deploy the function and rules:
+Deploy the latest SMS CORS settings and database rules:
 
 ```bash
 firebase deploy --only functions,database
 ```
+
+The SMS functions accept requests from HTTPS admin hosting domains. Every request still requires a fresh Firebase ID token and an administrator role in `/users/{uid}/role`; CORS does not replace authentication. After deployment, reload `admin.html` and use **Refresh balance** before sending a test message.
 
 The two function URLs are configured in `firebase-config.js`:
 

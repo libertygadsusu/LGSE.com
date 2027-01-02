@@ -266,7 +266,18 @@
   attachDateInputFormatting($('cycleStartDate'));
   $('newAdvanceBtn').addEventListener('click', () => openAdvanceDialog());
   $('closeAdvanceDialog').addEventListener('click', () => $('advanceDialog').close());
-  $('advanceMemberSelect').addEventListener('change', () => { selectedAdvanceGuarantorKeys.clear(); $('advanceGuarantorSearch').value = ''; renderAdvanceDialog(); });
+  $('advanceMemberSelect').addEventListener('change', () => {
+    const selected = selectedAdvanceMember();
+    $('advanceMemberSearch').value = selected ? selected.name + ' · ' + advanceMemberIdentity(selected) : '';
+    selectedAdvanceGuarantorKeys.clear(); $('advanceGuarantorSearch').value = ''; renderAdvanceDialog();
+  });
+  $('advanceMemberSearch').addEventListener('input', () => renderAdvanceMemberSearch($('advanceMemberSearch').value));
+  $('advanceMemberSearch').addEventListener('focus', () => {
+    const selected = selectedAdvanceMember();
+    const selectedLabel = selected ? selected.name + ' · ' + advanceMemberIdentity(selected) : '';
+    if ($('advanceMemberSearch').value === selectedLabel) $('advanceMemberSearch').select();
+    else renderAdvanceMemberSearch($('advanceMemberSearch').value);
+  });
   $('advanceAmount').addEventListener('input', renderAdvanceGuarantors);
   $('advanceGuarantorSearch').addEventListener('input', renderAdvanceGuarantors);
   $('issueAdvanceBtn').addEventListener('click', issueMemberAdvance);
@@ -431,7 +442,7 @@
     }, undefined, false);
     if (!result.committed) throw new Error(abortReason || actionLabel + ' was not committed. Refresh the record and try again.');
     await fetchMemberRecords();
-    const refreshed = members.find(item => item.id === memberId);
+    const refreshed = members.find(item => item.firebaseKey === memberId);
     if (!refreshed) throw new Error(actionLabel + ' was saved, but the member could not be reloaded. Refresh the page.');
     currentMember = refreshed;
     openMember(refreshed);
@@ -1107,7 +1118,7 @@
       } else if (!phone) {
         completion += ' SMS was skipped because this member has no valid Ghana phone number.';
       } else {
-        const message = buildContributionSms(currentMember, weeks, actualPaid);
+        const message = buildContributionSms(currentMember, weeks, actualPaid, markDisplayDate);
         try {
           const outcome = await runSmsAction(smsAction, phone, message, 'Contribution payment confirmation');
           if (outcome === 'cancelled') completion += ' SMS preview was cancelled; no SMS was sent. The contribution remains recorded.';
@@ -1127,20 +1138,18 @@
     }
   });
 
-  function buildContributionSms(member, count, amount) {
+  function buildContributionSms(member, count, amount, contributionDate) {
     const boxesAfter = totalBoxes(member);
     const savingsAfter = totalSaved(member);
     const currentWeek = currentCycleWeek(member.cycle);
     const difference = boxesAfter - currentWeek;
-    let position = 'on track with';
-    if (currentWeek <= 0) position = 'waiting for';
-    else if (difference > 0) position = difference + ' week' + (difference === 1 ? '' : 's') + ' ahead of';
-    else if (difference < 0) position = Math.abs(difference) + ' week' + (difference === -1 ? '' : 's') + ' behind';
-    const startTimestamp = cycleStartForMonth(String(member.cycle || 'january').toLowerCase());
-    const startDate = startTimestamp ? dateToDMYFromTimestamp(startTimestamp) : '';
-    const cycleText = currentWeek > 0 ? 'the current week ' + currentWeek : 'the cycle to start';
-    const dateText = startDate ? ' Cycle start date: ' + startDate + '.' : '';
-    return 'Hi ' + member.name + ', you have contributed GH₵ ' + Number(amount || count * member.weekly_amount).toLocaleString('en-GH') + '. Total savings is GH₵ ' + savingsAfter.toLocaleString('en-GH') + '. You are ' + position + ' ' + cycleText + '.' + dateText + ' Thank you!';
+    let positionText;
+    if (currentWeek <= 0) positionText = 'waiting for the cycle to start';
+    else if (difference > 0) positionText = difference + ' week' + (difference === 1 ? '' : 's') + ' ahead of the current week ' + currentWeek;
+    else if (difference < 0) positionText = Math.abs(difference) + ' week' + (difference === -1 ? '' : 's') + ' behind the current week ' + currentWeek;
+    else positionText = 'on track with the current week ' + currentWeek;
+    const paidDate = String(contributionDate || todayDisplay());
+    return 'Hi ' + member.name + ', you have contributed GH₵ ' + Number(amount || count * member.weekly_amount).toLocaleString('en-GH') + '. Total savings is GH₵ ' + savingsAfter.toLocaleString('en-GH') + '. You are ' + positionText + '. Contribution date: ' + paidDate + '. Thank you!';
   }
 
   function finishSmsPreview(send) {
@@ -1175,12 +1184,24 @@
   async function callSecureSmsFunction(url, payload) {
     if (!url) throw new Error('The secure Firebase SMS function URL is not configured in firebase-config.js.');
     if (!auth || !auth.currentUser) throw new Error('Your administrator session has expired. Sign in again.');
-    const token = await auth.currentUser.getIdToken(true);
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
-      body: JSON.stringify(payload)
-    });
+    let token;
+    try {
+      // Let Firebase refresh only when the cached token is near expiry; do
+      // not force an extra authentication network request for each SMS.
+      token = await auth.currentUser.getIdToken();
+    } catch (tokenError) {
+      throw new Error('Could not verify your administrator session for SMS. Sign out and sign in again, then retry. Details: ' + (tokenError && tokenError.message ? tokenError.message : 'authentication token unavailable'));
+    }
+    let response;
+    try {
+      response = await fetch(url, {
+        method: 'POST', mode: 'cors', cache: 'no-store', credentials: 'omit',
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+        body: JSON.stringify(payload)
+      });
+    } catch (networkError) {
+      throw new Error('Could not connect to the LGSE SMS service. This may mean the latest Firebase function has not been deployed, the function URL is incorrect, or the website origin is blocked by CORS. Deploy the latest Firebase functions and retry. Details: ' + (networkError && networkError.message ? networkError.message : 'network request failed'));
+    }
     const data = await response.json().catch(() => ({}));
     if (!response.ok || !data.success) throw new Error(data.message || 'SMS service request failed. HTTP ' + response.status + '.');
     return data;
@@ -1533,11 +1554,30 @@
   // ---------------------------
   // Member advances (same shape as app Loan.to_dict())
   // ---------------------------
-  function activeLoan(loan) {
-    return !!loan && (loan.active !== false) && Number(loan.remaining_principal ?? loan.amount ?? 0) > 0.01;
+  function loanBalance(loan) {
+    if (!loan) return 0;
+    const amount = Number(loan.amount);
+    const remaining = Number(loan.remaining_principal ?? loan.amount ?? 0);
+    const totalPaid = Number(loan.total_paid);
+    const safeRemaining = Math.max(0, Number.isFinite(remaining) ? remaining : 0);
+    // Reconcile stale remaining-principal values against original principal
+    // and cumulative principal repayments (interest is excluded from LGSE).
+    if (Number.isFinite(amount) && amount >= 0 && Number.isFinite(totalPaid) && totalPaid > 0) {
+      return Math.max(0, Math.min(safeRemaining, amount - totalPaid));
+    }
+    return safeRemaining;
   }
-  function loanBalance(loan) { return Math.max(0, Number(loan.remaining_principal ?? loan.amount ?? 0) || 0); }
-  function loanTotalPaid(loan) { return Math.max(0, Number(loan.total_paid) || 0); }
+  function activeLoan(loan) { return !!loan && (loan.active !== false) && loanBalance(loan) > 0.01; }
+  function loanTotalPaid(loan) { return Math.max(0, Number(loan && loan.total_paid) || 0); }
+  function loanSelectionKey(loan, index) { return String(loan && (loan.loan_id || loan.advance_id) || 'legacy-index-' + index); }
+  function findLoanIndexByKey(loans, key) {
+    const target = String(key || '');
+    return (loans || []).findIndex((loan, index) => loanSelectionKey(loan, index) === target);
+  }
+  function makeAdvanceId() {
+    if (window.crypto && typeof window.crypto.randomUUID === 'function') return 'ADV-' + window.crypto.randomUUID();
+    return 'ADV-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+  }
     function loanGuarantors(loan) {
     const value = loan && loan.guarantors;
     return Array.isArray(value) ? value.filter(Boolean) : (value && typeof value === 'object' ? Object.values(value).filter(Boolean) : []);
@@ -1592,16 +1632,37 @@
     }
     body.querySelectorAll('[data-member-key]').forEach(button => button.addEventListener('click', () => openAdvanceDialog(button.dataset.memberKey, int(button.dataset.loanIndex, -1))));
   }
+  function renderAdvanceMemberSearch(query = '') {
+    const node = $('advanceMemberPickerResults');
+    if (!node) return;
+    const term = String(query || '').trim().toLowerCase();
+    if (!term) {
+      node.innerHTML = '<p class="advance-picker-hint">Start typing a member name, member ID or group ID.</p>';
+      return;
+    }
+    const matches = members.filter(member => (member.name + ' ' + advanceMemberIdentity(member) + ' ' + member.id).toLowerCase().includes(term)).slice(0, 12);
+    node.innerHTML = matches.length ? matches.map(member => '<button type="button" class="advance-member-result" data-pick-advance-member="' + esc(member.firebaseKey) + '"><span><b>' + esc(member.name) + '</b><small>' + esc(advanceMemberIdentity(member)) + '</small></span><span class="advance-result-weekly">' + esc(money(member.weekly_amount)) + '<small>weekly</small></span></button>').join('') : '<p class="advance-picker-hint">No members match that search.</p>';
+    node.querySelectorAll('[data-pick-advance-member]').forEach(button => button.addEventListener('click', () => chooseAdvanceMember(button.dataset.pickAdvanceMember)));
+  }
+  function chooseAdvanceMember(memberKey) {
+    const chosen = members.find(member => member.firebaseKey === String(memberKey));
+    if (!chosen) return;
+    $('advanceMemberSelect').value = chosen.firebaseKey;
+    $('advanceMemberSearch').value = chosen.name + ' · ' + advanceMemberIdentity(chosen);
+    $('advanceMemberPickerResults').innerHTML = '';
+    selectedAdvanceGuarantorKeys.clear();
+    $('advanceGuarantorSearch').value = '';
+    renderAdvanceDialog();
+  }
   function openAdvanceDialog(memberKey = '', selectedLoanIndex = -1) {
     selectedAdvanceGuarantorKeys.clear();
     const select = $('advanceMemberSelect');
-    select.innerHTML = members.map(member => {
-      const identity = member.group_id ? 'Group ' + member.group_id + ' · IDs ' + [member.id, ...(member.group_member_ids || [])].join(', ') : 'ID ' + member.id;
-      return '<option value="' + esc(member.firebaseKey) + '">' + esc(member.name + ' · ' + identity) + '</option>';
-    }).join('');
+    select.innerHTML = members.map(member => '<option value="' + esc(member.firebaseKey) + '">' + esc(member.name) + ' · ' + esc(advanceMemberIdentity(member)) + '</option>').join('');
     const chosen = members.find(member => member.firebaseKey === String(memberKey)) || (currentMember ? members.find(member => member.firebaseKey === currentMember.firebaseKey) : null) || members[0];
     if (!chosen) { globalMessage('Register a member before recording an advance.', 'warn'); return; }
     select.value = chosen.firebaseKey;
+    $('advanceMemberSearch').value = chosen.name + ' · ' + advanceMemberIdentity(chosen);
+    $('advanceMemberPickerResults').innerHTML = '';
     renderAdvanceDialog(selectedLoanIndex);
     $('advanceDialog').showModal();
   }
@@ -1631,14 +1692,12 @@
     const loans = member.loans || [];
     const list = $('advanceLoanList');
     list.innerHTML = loans.length ? loans.map((loan, index) => '<div class="advance-loan-row"><span><b>Advance ' + (index + 1) + '</b><small>Started ' + esc(dateToDMYFromTimestamp(int(loan.start_timestamp, 0))) + ' · ' + (activeLoan(loan) ? 'Active' : 'Settled') + '</small><small>Additional members: ' + esc(loanGuarantorSummary(loan)) + '</small></span><strong>' + esc(money(loanBalance(loan))) + '<small>outstanding</small></strong></div>').join('') : '<p class="muted-note">This member has no previous advances.</p>';
-    const activeLoans = loans.map((loan, index) => ({loan,index})).filter(({loan}) => activeLoan(loan));
-    $('repayLoanSelect').innerHTML = activeLoans.map(({loan,index}) => '<option value="' + index + '">Advance ' + (index + 1) + ' · ' + esc(money(loanBalance(loan))) + ' outstanding</option>').join('');
+    const activeLoans = loans.map((loan, index) => ({loan,index,key:loanSelectionKey(loan,index)})).filter(({loan}) => activeLoan(loan));
+    $('repayLoanSelect').innerHTML = activeLoans.map(({loan,index,key}) => '<option value="' + esc(key) + '">Advance ' + (index + 1) + ' · ' + esc(money(loanBalance(loan))) + ' outstanding</option>').join('');
     const preferred = int(preferredLoanIndex, -1);
-    if (activeLoans.some(item => item.index === preferred)) {
-      $('repayLoanSelect').value = String(preferred);
-    } else if (activeLoans.length) {
-      $('repayLoanSelect').value = String(activeLoans[0].index);
-    }
+    const preferredLoan = activeLoans.find(item => item.index === preferred);
+    if (preferredLoan) $('repayLoanSelect').value = preferredLoan.key;
+    else if (activeLoans.length) $('repayLoanSelect').value = activeLoans[0].key;
     $('repayLoanSelect').disabled = activeLoans.length === 0;
     $('repayAmount').disabled = activeLoans.length === 0;
     $('recordAdvanceRepayment').disabled = activeLoans.length === 0;
@@ -1813,6 +1872,7 @@
       if (!await confirmAction('Confirm member advance', 'Issue ' + money(amount) + ' to ' + member.name + ' (ID ' + member.id + ')? Member expected savings: ' + money(ownExpected) + '. Shortfall: ' + money(shortfall) + '.' + guarantorNames + ' This will create a new outstanding advance record.', 'Issue advance')) return;
       const now = Math.floor(Date.now() / 1000);
       const newLoan = {
+        loan_id: makeAdvanceId(),
         amount,
         remaining_principal: amount,
         start_timestamp: now,
@@ -1845,11 +1905,12 @@
     try {
       const member = selectedAdvanceMember();
       if (!member) throw new Error('Choose a member.');
-      const index = int($('repayLoanSelect').value, -1);
+      const selectedLoanKey = String($('repayLoanSelect').value || '');
       const payment = Number($('repayAmount').value);
       const memberLoans = Array.isArray(member.loans) ? member.loans : (member.loans && typeof member.loans === 'object' ? Object.values(member.loans) : []);
-      const loanSource = memberLoans[index];
-      if (!loanSource || !activeLoan(loanSource)) throw new Error('Choose an active advance.');
+      const index = findLoanIndexByKey(memberLoans, selectedLoanKey);
+      const loanSource = index >= 0 ? memberLoans[index] : null;
+      if (!loanSource || !activeLoan(loanSource)) throw new Error('Choose an active advance. Refresh the member data if the advance list has changed.');
       const outstanding = loanBalance(loanSource);
       if (!Number.isFinite(payment) || payment <= 0) throw new Error('Enter a repayment greater than zero.');
       if (payment > outstanding + 0.000001) throw new Error('Repayment cannot be greater than the outstanding balance of ' + money(outstanding) + '.');
@@ -1858,10 +1919,12 @@
       const todayIso = todayLocalDate();
       const updated = await transactAdvanceRecord(member, record => {
         const loans = Array.isArray(record.loans) ? record.loans.slice() : (record.loans && typeof record.loans === 'object' ? Object.values(record.loans) : []);
-        const loan = loans[index];
+        const transactionIndex = findLoanIndexByKey(loans, selectedLoanKey);
+        const loan = transactionIndex >= 0 ? loans[transactionIndex] : null;
         if (!loan || !activeLoan(loan)) return undefined;
         const currentOutstanding = loanBalance(loan);
         if (payment > currentOutstanding + 0.000001) return undefined;
+        if (!loan.loan_id) loan.loan_id = makeAdvanceId();
         if (String(loan.last_payment_date || '') !== todayIso) {
           loan.today_paid_amount = 0;
           loan.last_payment_date = todayIso;
@@ -1881,13 +1944,16 @@
         if (!Array.isArray(loan.paid_weeks)) loan.paid_weeks = [];
         if (!loan.paid_weeks.includes(targetWeek)) loan.paid_weeks.push(targetWeek);
         if (loan.remaining_principal <= 0.01) { loan.remaining_principal = 0; loan.active = false; }
-        loans[index] = loan;
+        loans[transactionIndex] = loan;
         record.loans = loans;
         return record;
       }, 'Advance repayment');
       $('advanceMemberSelect').value = updated.firebaseKey;
-      renderAdvanceDialog(index);
-      const newBalance = loanBalance((updated.loans || [])[index] || {});
+      const updatedLoans = Array.isArray(updated.loans) ? updated.loans : [];
+      const updatedLoanIndex = findLoanIndexByKey(updatedLoans, selectedLoanKey);
+      const newLoanIndex = updatedLoanIndex >= 0 ? updatedLoanIndex : Math.min(index, Math.max(0, updatedLoans.length - 1));
+      renderAdvanceDialog(newLoanIndex);
+      const newBalance = loanBalance(updatedLoans[newLoanIndex] || {});
       const smsNote = await offerAdvanceSms(updated, 'repayment', payment, newBalance);
       setFeedback('advanceRepayMsg', 'Repayment of ' + money(payment) + ' recorded. New outstanding principal: ' + money(newBalance) + '.' + smsNote, 'ok');
     } catch (error) { setFeedback('advanceRepayMsg', error.message || 'Could not record repayment.', 'error'); }
