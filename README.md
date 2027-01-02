@@ -62,10 +62,9 @@ Set the secrets. Use the API key from the Arkesel dashboard and a sender ID that
 ```bash
 firebase functions:secrets:set ARKESEL_API_KEY
 firebase functions:secrets:set ARKESEL_SENDER_ID
-firebase functions:secrets:set ARKESEL_SANDBOX
 ```
 
-For the first test set `ARKESEL_SANDBOX` to `true`. The sandbox tests the API request without sending a live SMS. After a successful test, set it to `false` to enable real delivery. Verify the sender ID with Arkesel; the function limits it to 11 characters.
+Use the same approved Arkesel sender ID configured for the working app: `LIBERTYSUSU` (maximum 11 characters). The API key and sender ID stay in Firebase Secret Manager; never paste them into the website code or public repository. The live function uses the same Arkesel `send-sms` and `check-balance` endpoints as the app. There is no sandbox mode in this deployment.
 
 Deploy the function and rules:
 
@@ -73,11 +72,12 @@ Deploy the function and rules:
 firebase deploy --only functions,database
 ```
 
-The function URL is configured in `firebase-config.js` as:
+The two function URLs are configured in `firebase-config.js`:
 
-`https://us-central1-lgse-d2798.cloudfunctions.net/sendLgseSms`
+- `https://us-central1-lgse-d2798.cloudfunctions.net/sendLgseSms` (send messages)
+- `https://us-central1-lgse-d2798.cloudfunctions.net/getLgseSmsBalance` (read credit)
 
-If Firebase CLI prints a different URL or region, update `LGSE_SMS_FUNCTION_URL` in `firebase-config.js` to match it.
+If Firebase CLI prints a different URL or region, update both `LGSE_SMS_FUNCTION_URL` and `LGSE_SMS_BALANCE_FUNCTION_URL` to match. After setting the secrets, deploy with `firebase deploy --only functions,database`. The website will only send live SMS once this deployment succeeds and the existing Arkesel account has credit and an approved sender ID.
 
 **Billing note:** Firebase Cloud Functions deployment requires the Blaze (pay-as-you-go) plan and a linked billing account. Firebase documents a no-cost monthly invocation/compute allowance, but other Google Cloud or usage costs may apply. Set budget alerts and review billing before deploying. Arkesel SMS usage is separately chargeable by Arkesel.
 
@@ -119,3 +119,8 @@ Open `http://localhost:8080/` for the member portal and `http://localhost:8080/a
 
 
 Latest admin update: directory filters include exact member ID plus separate name and phone/WhatsApp filters. Collector reports group contribution marks by collector and date, splitting full contribution totals into MoMo and physical cash. Existing contribution `paid` values remain the complete contribution amount; `momo_amount` and `cash_amount` are reporting-only channels.
+
+
+## Savings and member advances
+
+The contribution sheet remains 51 boxes long. The first marked box is allocated to LGSE; personal savings are calculated as gross marked contributions less the first box allocation. The member savings target and advance-cover calculation are weekly contribution × 50 savings weeks. Registration fees are stored separately and never increase member savings. Member advances track principal issued and principal repayments only. Any interest is collected manually outside the app and website; no service-charge entry or interest SMS is supported.

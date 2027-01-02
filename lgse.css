@@ -547,3 +547,7 @@ footer .org{font-family:var(--serif);color:var(--gold2);letter-spacing:.05em}
   border-radius:999px;padding:2px 9px;font-weight:700;margin-left:8px;vertical-align:middle;
 }
 
+
+/* The first weekly box is retained in the 51-box history but allocated to LGSE. */
+.box.lgse-share { border-color:rgba(174,132,56,.72); background:linear-gradient(145deg,rgba(174,132,56,.18),rgba(248,239,213,.62)); }
+.box.lgse-share .sym { color:#956b1e; font-weight:800; }

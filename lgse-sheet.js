@@ -79,7 +79,14 @@ function lgseBoxesFor(m) {
 const lgseIsToday = (ts) => { const d = new Date(ts * 1000), n = new Date();
   return d.getFullYear() === n.getFullYear() && d.getMonth() === n.getMonth() && d.getDate() === n.getDate(); };
 const lgseBoxesMarked = (m) => (m.marks || []).reduce((t, mk) => t + Math.max(1, parseInt(mk.count, 10) || 1), 0);
-const lgseTotalSaved = (m) => (m.marks || []).reduce((t, mk) => t + (parseInt(mk.paid, 10) || 0), 0);
+const lgseGrossSaved = (m) => (m.marks || []).reduce((t, mk) => t + (parseInt(mk.paid, 10) || 0), 0);
+const lgseFirstBoxAllocation = (m) => {
+  const marks = m.marks || [];
+  if (!marks.length) return 0;
+  const firstWeekly = Math.max(0, parseInt(marks[0].weekly_amount, 10) || parseInt(m.weekly_amount, 10) || 5);
+  return Math.min(lgseGrossSaved(m), firstWeekly);
+};
+const lgseTotalSaved = (m) => Math.max(0, lgseGrossSaved(m) - lgseFirstBoxAllocation(m));
 const lgseLastMark = (m) => (m.marks && m.marks.length) ? m.marks[m.marks.length - 1] : null;
 
 /* Render a member's read-only contribution sheet into the DOM.
@@ -90,7 +97,7 @@ function lgseRenderSheet(m) {
   const boxes = lgseBoxesFor(m);
   const marked = lgseBoxesMarked(m);
   const saved = lgseTotalSaved(m);
-  const target = (parseInt(m.weekly_amount, 10) || 5) * LGSE_BOX_COUNT;
+  const target = (parseInt(m.weekly_amount, 10) || 5) * 50;
   const lm = lgseLastMark(m);
   const currentWeek = lgseCurrentWeekFor(m);
   const weekDifference = marked - currentWeek;
@@ -106,7 +113,7 @@ function lgseRenderSheet(m) {
   lgse$('wamt').textContent = String(m.weekly_amount);
 
   lgse$('s-total').textContent = lgseGH(saved);
-  lgse$('s-total-sub').textContent = marked + ' boxes \u00D7 ' + lgseGH(m.weekly_amount);
+  lgse$('s-total-sub').textContent = 'After LGSE Box 1 · ' + lgseGH(lgseGrossSaved(m)) + ' gross received';
   lgse$('s-boxes').textContent = marked + ' / ' + LGSE_BOX_COUNT;
   lgse$('s-boxes-sub').textContent = (LGSE_BOX_COUNT - marked) + ' boxes remaining in cycle';
   lgse$('s-target').textContent = lgseGH(target);
@@ -143,6 +150,7 @@ function lgseRenderSheet(m) {
     const info = boxes[i];
     const div = document.createElement('div');
     div.className = 'box';
+    if (i === 0) div.classList.add('lgse-share');
     if (info) {
       const late = !!info.mark.late;
       const today = lgseIsToday(info.mark.timestamp);

@@ -18,7 +18,6 @@
   const REGISTRATION_FEE = 10;
   const MONTHS = ['january','february','march','april','may','june','july','august','september','october','november','december'];
   const monthLabel = (value) => value.charAt(0).toUpperCase() + value.slice(1);
-  const SMS_FUNCTION_URL = window.LGSE_SMS_FUNCTION_URL || '';
 
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
   const int = (value, fallback = 0) => { const n = Number.parseInt(value, 10); return Number.isFinite(n) ? n : fallback; };
@@ -26,7 +25,23 @@
   const initials = (name) => String(name || '?').trim().split(/\s+/).slice(0,2).map(part => part[0] || '').join('').toUpperCase();
   const marksArray = (value) => Array.isArray(value) ? value.filter(Boolean) : (value && typeof value === 'object' ? Object.keys(value).sort((a,b) => Number(a)-Number(b)).map(key => value[key]).filter(Boolean) : []);
   const totalBoxes = (m) => (m.marks || []).reduce((sum, mark) => sum + Math.max(1, int(mark.count, 1)), 0);
-  const totalSaved = (m) => (m.marks || []).reduce((sum, mark) => sum + (Number(mark.paid) || 0), 0);
+  const grossSavedFromMarks = (marks) => marksArray(marks).reduce((sum, mark) => sum + (Number(mark.paid) || 0), 0);
+  const firstBoxAllocation = (m) => {
+    const marks = marksArray(m && m.marks);
+    if (!marks.length) return 0;
+    const weekly = Math.max(0, int(marks[0].weekly_amount, Math.max(5, int(m && m.weekly_amount, 5))));
+    return Math.min(grossSavedFromMarks(marks), weekly);
+  };
+  const netSavingsFromMarks = (marks, weeklyAmount = 5) => {
+    const rows = marksArray(marks);
+    const gross = grossSavedFromMarks(rows);
+    if (!rows.length) return gross;
+    const firstWeekly = Math.max(0, int(rows[0].weekly_amount, Math.max(5, int(weeklyAmount, 5))));
+    return Math.max(0, gross - Math.min(gross, firstWeekly));
+  };
+  const totalSaved = (m) => Math.max(0, grossSavedFromMarks(m && m.marks) - firstBoxAllocation(m));
+  const SMS_FUNCTION_URL = window.LGSE_SMS_FUNCTION_URL || '';
+  const SMS_BALANCE_FUNCTION_URL = window.LGSE_SMS_BALANCE_FUNCTION_URL || '';
   const normalizePhone = (raw) => {
     let phone = String(raw || '').replace(/[\s().-]/g, '');
     if (/^0\d{9}$/.test(phone)) phone = '+233' + phone.slice(1);
@@ -84,7 +99,7 @@
     document.querySelectorAll('.admin-nav button').forEach(button => button.classList.toggle('active', button.dataset.page === name));
     hideGlobalMessage();
     window.scrollTo({top:0, behavior:'smooth'});
-    if (name === 'sms') { updateSmsRecipientCount(); loadSmsHistory(); }
+    if (name === 'sms') { updateSmsRecipientCount(); loadSmsHistory(); loadSmsBalance(); }
     if (name === 'admins') loadAdmins();
     if (name === 'profile') fillAdminProfileForm();
     if (name === 'collectors') renderCollectorsReport();
@@ -256,8 +271,6 @@
   $('advanceGuarantorSearch').addEventListener('input', renderAdvanceGuarantors);
   $('issueAdvanceBtn').addEventListener('click', issueMemberAdvance);
   $('recordAdvanceRepayment').addEventListener('click', recordAdvanceRepayment);
-  $('interestLoanSelect').addEventListener('change', updateAdvanceInterestPreview);
-  $('recordAdvanceInterestBtn').addEventListener('click', recordAdvanceInterest);
   $('refreshBtn').addEventListener('click', async () => { $('refreshBtn').disabled = true; try { await fetchMemberRecords(); globalMessage('Member data refreshed from Firebase.'); } catch (error) { globalMessage('Could not refresh member data: ' + error.message, 'error'); } finally { $('refreshBtn').disabled = false; } });
 
   function populateCycleOptions() {
@@ -404,6 +417,13 @@
       working.id = memberId;
       const updated = updater(working);
       if (!updated) return;
+      const loanRows = Array.isArray(working.loans) ? working.loans : (working.loans && typeof working.loans === 'object' ? Object.values(working.loans) : []);
+      working.loans = loanRows.filter(Boolean).map(loan => {
+        const clean = { ...loan };
+        delete clean.interest_weeks;
+        delete clean.total_interest_paid;
+        return clean;
+      });
       working.last_updated = Math.floor(Date.now() / 1000);
       working.updated_by = currentAdmin ? currentAdmin.name : 'Admin';
       working.version = Math.max(0, int(working.version, 0)) + 1;
@@ -433,7 +453,7 @@
         if (!marks.length) return undefined;
         removed = marks.pop();
         record.marks = marks;
-        record.total_contribution = marks.reduce((sum, mark) => sum + (Number(mark.paid) || 0), 0);
+        record.total_contribution = netSavingsFromMarks(marks, record.weekly_amount);
         record.next_symbol = getNextContributionSymbol(marks, Math.floor(Date.now() / 1000));
         if (!marks.length && record.registration_details && Number(record.registration_details.first_contribution_received || 0) > 0) {
           record.registration_details.first_contribution_received = 0;
@@ -814,7 +834,7 @@
         phone,
         cycle: $('newCycle').value,
         weekly_amount: weekly,
-        total_contribution: firstContribution,
+        total_contribution: netSavingsFromMarks(firstMarks, weekly),
         marks: firstMarks,
         next_symbol: firstMarks.length ? firstMarks[0].symbol : '#',
         registration_details: registrationDetails,
@@ -925,7 +945,7 @@
       const canonicalIsNewer = Number(canonicalRecord.last_updated || 0) >= Number(oldRecord.last_updated || 0);
       recordToKeep = { ...(canonicalIsNewer ? oldRecord : canonicalRecord), ...(canonicalIsNewer ? canonicalRecord : oldRecord) };
       recordToKeep.marks = canonicalMarks.length >= oldMarks.length ? canonicalMarks : oldMarks;
-      recordToKeep.total_contribution = recordToKeep.marks.reduce((sum, mark) => sum + (Number(mark.paid) || 0), 0);
+      recordToKeep.total_contribution = netSavingsFromMarks(recordToKeep.marks, recordToKeep.weekly_amount);
       if (recordToKeep.marks.length) recordToKeep.next_symbol = recordToKeep.marks[recordToKeep.marks.length - 1].symbol || '#';
     }
 
@@ -1056,7 +1076,7 @@
           actor_name: currentAdmin.name
         });
         workingRecord.marks = marks;
-        workingRecord.total_contribution = marks.reduce((sum, mark) => sum + (Number(mark.paid) || 0), 0);
+        workingRecord.total_contribution = netSavingsFromMarks(marks, workingRecord.weekly_amount);
         workingRecord.next_symbol = symbol;
         workingRecord.last_updated = now;
         workingRecord.updated_by = currentAdmin.name;
@@ -1108,13 +1128,21 @@
   });
 
   function buildContributionSms(member, count, amount) {
-    const totalBoxesAfter = totalBoxes(member);
-    const totalSavingsAfter = totalSaved(member);
-    const expectedTotal = Math.max(5, int(member.weekly_amount, 5)) * BOX_COUNT;
+    const boxesAfter = totalBoxes(member);
+    const savingsAfter = totalSaved(member);
     const currentWeek = currentCycleWeek(member.cycle);
-    const weeksBehind = Math.max(0, currentWeek - totalBoxesAfter);
-    return 'Hi ' + member.name + ', GHS ' + Number(amount || count * member.weekly_amount).toLocaleString('en-GH') + ' received. Savings: GHS ' + totalSavingsAfter.toLocaleString('en-GH') + '/' + expectedTotal.toLocaleString('en-GH') + '. Wk ' + totalBoxesAfter + '/' + currentWeek + ', ' + weeksBehind + ' behind. Thanks!';
+    const difference = boxesAfter - currentWeek;
+    let position = 'on track with';
+    if (currentWeek <= 0) position = 'waiting for';
+    else if (difference > 0) position = difference + ' week' + (difference === 1 ? '' : 's') + ' ahead of';
+    else if (difference < 0) position = Math.abs(difference) + ' week' + (difference === -1 ? '' : 's') + ' behind';
+    const startTimestamp = cycleStartForMonth(String(member.cycle || 'january').toLowerCase());
+    const startDate = startTimestamp ? dateToDMYFromTimestamp(startTimestamp) : '';
+    const cycleText = currentWeek > 0 ? 'the current week ' + currentWeek : 'the cycle to start';
+    const dateText = startDate ? ' Cycle start date: ' + startDate + '.' : '';
+    return 'Hi ' + member.name + ', you have contributed GH₵ ' + Number(amount || count * member.weekly_amount).toLocaleString('en-GH') + '. Total savings is GH₵ ' + savingsAfter.toLocaleString('en-GH') + '. You are ' + position + ' ' + cycleText + '.' + dateText + ' Thank you!';
   }
+
   function finishSmsPreview(send) {
     if (!smsPreviewResolver) return;
     const resolve = smsPreviewResolver;
@@ -1144,19 +1172,46 @@
     event.preventDefault();
     finishSmsPreview(false);
   });
-  async function sendSmsRequest(recipients, message) {
-    if (!SMS_FUNCTION_URL) throw new Error('The secure SMS Worker URL is not configured in firebase-config.js.');
+  async function callSecureSmsFunction(url, payload) {
+    if (!url) throw new Error('The secure Firebase SMS function URL is not configured in firebase-config.js.');
     if (!auth || !auth.currentUser) throw new Error('Your administrator session has expired. Sign in again.');
     const token = await auth.currentUser.getIdToken(true);
-    const response = await fetch(SMS_FUNCTION_URL, {
+    const response = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
-      body: JSON.stringify({ recipients, message })
+      body: JSON.stringify(payload)
     });
     const data = await response.json().catch(() => ({}));
-    if (!response.ok || !data.success) throw new Error(data.message || 'SMS request failed. HTTP ' + response.status + '.');
+    if (!response.ok || !data.success) throw new Error(data.message || 'SMS service request failed. HTTP ' + response.status + '.');
     return data;
   }
+  async function sendSmsRequest(recipients, message) {
+    if (!SMS_FUNCTION_URL) throw new Error('The secure Firebase SMS function URL is not configured in firebase-config.js.');
+    return callSecureSmsFunction(SMS_FUNCTION_URL, { recipients, message });
+  }
+  async function loadSmsBalance() {
+    const balanceNode = $('smsCreditBalance');
+    const statusNode = $('smsCreditStatus');
+    if (!balanceNode || !statusNode) return;
+    balanceNode.textContent = 'Checking…';
+    statusNode.textContent = 'Connecting to Arkesel securely';
+    try {
+      if (!SMS_BALANCE_FUNCTION_URL) throw new Error('Balance function URL is not configured.');
+      const data = await callSecureSmsFunction(SMS_BALANCE_FUNCTION_URL, {});
+      const balance = Number(data.balance);
+      if (!Number.isFinite(balance)) throw new Error('Arkesel returned an unreadable balance.');
+      balanceNode.textContent = 'GH₵ ' + balance.toLocaleString('en-GH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      statusNode.textContent = 'Balance checked just now';
+      const status = $('smsStatusLabel');
+      if (status) status.textContent = 'Connected';
+    } catch (error) {
+      balanceNode.textContent = 'Unavailable';
+      statusNode.textContent = error.message || 'Could not load SMS credit';
+      const status = $('smsStatusLabel');
+      if (status) status.textContent = 'Unavailable';
+    }
+  }
+
   async function runSmsAction(action, phone, message, title) {
     if (action === 'none') return 'skipped';
     const normalized = normalizePhone(phone);
@@ -1198,6 +1253,7 @@
     $('smsRecipientCount').textContent = getSmsRecipients().length.toLocaleString();
   }
   $('smsAudience').addEventListener('change', updateSmsRecipientCount); $('smsSingleMember').addEventListener('change', updateSmsRecipientCount);
+  $('refreshSmsBalanceBtn').addEventListener('click', loadSmsBalance);
   $('smsMessage').addEventListener('input', () => $('smsCharCount').textContent = $('smsMessage').value.length + ' / 1000');
   document.querySelectorAll('[data-template]').forEach(button => button.addEventListener('click', () => {
     const templates = {
@@ -1218,7 +1274,7 @@
       const confirmed = await confirmAction('Confirm SMS delivery', 'Send this SMS to ' + recipients.length + ' recipient(s)? Arkesel charges may apply. Please make sure the message and audience are correct.', 'Send SMS');
       if (!confirmed) return;
       const data = await sendSmsRequest(recipients, message);
-      setFeedback('smsFormMsg', 'SMS request accepted by Arkesel for ' + (data.recipientCount || recipients.length) + ' recipient(s).' + (data.sandbox ? ' Sandbox test mode is ON; no live handset delivery is expected.' : ' Check the Arkesel delivery report for final delivery status.'));
+      setFeedback('smsFormMsg', 'SMS request accepted by Arkesel for ' + (data.recipientCount || recipients.length) + ' recipient(s). Check the Arkesel delivery report for final delivery status.');
       $('smsConfirm').checked = false; await loadSmsHistory();
     } catch (error) { setFeedback('smsFormMsg', error.message || 'Could not send SMS.', 'error'); }
     finally { $('sendSmsBtn').disabled = false; }
@@ -1482,18 +1538,13 @@
   }
   function loanBalance(loan) { return Math.max(0, Number(loan.remaining_principal ?? loan.amount ?? 0) || 0); }
   function loanTotalPaid(loan) { return Math.max(0, Number(loan.total_paid) || 0); }
-  function loanTotalInterestPaid(loan) { return Math.max(0, Number(loan.total_interest_paid) || 0); }
-  function loanGuarantors(loan) {
+    function loanGuarantors(loan) {
     const value = loan && loan.guarantors;
     return Array.isArray(value) ? value.filter(Boolean) : (value && typeof value === 'object' ? Object.values(value).filter(Boolean) : []);
   }
   function loanGuarantorSummary(loan) {
     const guarantors = loanGuarantors(loan);
     return guarantors.length ? guarantors.map(item => String(item.name || 'Member') + ' (ID ' + String(item.id || '—') + ')').join(', ') : 'None — member covered by own expected savings';
-  }
-  function loanInterestWeeks(loan) {
-    return Array.isArray(loan && loan.interest_weeks) ? loan.interest_weeks.filter(Boolean) :
-      (loan && loan.interest_weeks && typeof loan.interest_weeks === 'object' ? Object.values(loan.interest_weeks).filter(Boolean) : []);
   }
   function cycleWeekForTimestamp(timestamp, cycle) {
     const value = int(timestamp, 0);
@@ -1510,18 +1561,16 @@
     for (const member of members) {
       (member.loans || []).forEach((loan, index) => records.push({ member, loan, index }));
     }
-    let issued = 0, outstanding = 0, repaid = 0, interestPaid = 0, activeCount = 0;
+    let issued = 0, outstanding = 0, repaid = 0, activeCount = 0;
     records.forEach(({loan}) => {
       issued += Math.max(0, Number(loan.amount) || 0);
       outstanding += loanBalance(loan);
       repaid += loanTotalPaid(loan);
-      interestPaid += loanTotalInterestPaid(loan);
       if (activeLoan(loan)) activeCount++;
     });
     $('advanceTotalIssued').textContent = money(issued);
     $('advanceOutstanding').textContent = money(outstanding);
     $('advanceRepaid').textContent = money(repaid);
-    $('advanceInterestPaid').textContent = money(interestPaid);
     $('advanceActiveCount').textContent = activeCount.toLocaleString();
     $('advanceRecordCount').textContent = records.length + ' RECORD' + (records.length === 1 ? '' : 'S');
     $('advanceEmpty').classList.toggle('hidden', records.length !== 0);
@@ -1536,7 +1585,6 @@
         '<td>' + esc(money(loan.amount)) + '</td>' +
         '<td class="advance-guarantor-summary-cell"><small>' + esc(loanGuarantorSummary(loan)) + '</small></td>' +
         '<td>' + esc(money(loanTotalPaid(loan))) + '</td>' +
-        '<td>' + esc(money(loanTotalInterestPaid(loan))) + '</td>' +
         '<td class="c-gold"><b>' + esc(money(loanBalance(loan))) + '</b></td>' +
         '<td><span class="advance-status ' + (isActive ? 'active' : 'settled') + '">' + (isActive ? 'Active' : 'Settled') + '</span></td>' +
         '<td><button class="admin-quiet advance-manage-btn" type="button" data-member-key="' + esc(member.firebaseKey) + '" data-loan-index="' + index + '">Manage</button></td>';
@@ -1561,7 +1609,7 @@
     return members.find(member => member.firebaseKey === $('advanceMemberSelect').value) || null;
   }
   function expectedAdvanceSavings(member) {
-    return Math.max(5, int(member && member.weekly_amount, 5)) * BOX_COUNT;
+    return Math.max(5, int(member && member.weekly_amount, 5)) * 50;
   }
   function advanceMemberIdentity(member) {
     if (!member) return '';
@@ -1579,32 +1627,27 @@
     const member = selectedAdvanceMember();
     if (!member) return;
     const ownExpected = expectedAdvanceSavings(member);
-    $('advanceMemberInfo').innerHTML = '<b>' + esc(member.name) + '</b><span>' + esc(advanceMemberIdentity(member)) + '</span><span>Weekly contribution: ' + esc(money(member.weekly_amount)) + ' · Expected 51-week savings: ' + esc(money(ownExpected)) + '</span>';
+    $('advanceMemberInfo').innerHTML = '<b>' + esc(member.name) + '</b><span>' + esc(advanceMemberIdentity(member)) + '</span><span>Weekly contribution: ' + esc(money(member.weekly_amount)) + ' · Expected 50-week member savings: ' + esc(money(ownExpected)) + '</span>';
     const loans = member.loans || [];
     const list = $('advanceLoanList');
     list.innerHTML = loans.length ? loans.map((loan, index) => '<div class="advance-loan-row"><span><b>Advance ' + (index + 1) + '</b><small>Started ' + esc(dateToDMYFromTimestamp(int(loan.start_timestamp, 0))) + ' · ' + (activeLoan(loan) ? 'Active' : 'Settled') + '</small><small>Additional members: ' + esc(loanGuarantorSummary(loan)) + '</small></span><strong>' + esc(money(loanBalance(loan))) + '<small>outstanding</small></strong></div>').join('') : '<p class="muted-note">This member has no previous advances.</p>';
     const activeLoans = loans.map((loan, index) => ({loan,index})).filter(({loan}) => activeLoan(loan));
     $('repayLoanSelect').innerHTML = activeLoans.map(({loan,index}) => '<option value="' + index + '">Advance ' + (index + 1) + ' · ' + esc(money(loanBalance(loan))) + ' outstanding</option>').join('');
-    $('interestLoanSelect').innerHTML = activeLoans.map(({loan,index}) => '<option value="' + index + '">Advance ' + (index + 1) + ' · ' + esc(money(loanBalance(loan))) + ' outstanding</option>').join('');
     const preferred = int(preferredLoanIndex, -1);
     if (activeLoans.some(item => item.index === preferred)) {
       $('repayLoanSelect').value = String(preferred);
-      $('interestLoanSelect').value = String(preferred);
     } else if (activeLoans.length) {
       $('repayLoanSelect').value = String(activeLoans[0].index);
-      $('interestLoanSelect').value = String(activeLoans[0].index);
     }
     $('repayLoanSelect').disabled = activeLoans.length === 0;
-    $('interestLoanSelect').disabled = activeLoans.length === 0;
     $('repayAmount').disabled = activeLoans.length === 0;
     $('recordAdvanceRepayment').disabled = activeLoans.length === 0;
     $('advanceAmount').value = '';
     $('repayAmount').value = '';
     $('advanceGuarantorSearch').value = '';
-    clearFeedback('advanceIssueMsg'); clearFeedback('advanceRepayMsg'); clearFeedback('advanceInterestMsg');
+    clearFeedback('advanceIssueMsg'); clearFeedback('advanceRepayMsg');
     $('advanceDialog').dataset.preferredLoanIndex = String(preferredLoanIndex);
     renderAdvanceGuarantors();
-    updateAdvanceInterestPreview();
   }
   function updateAdvanceCoverageSummary() {
     const member = selectedAdvanceMember();
@@ -1619,7 +1662,7 @@
     const remaining = Math.max(0, shortfall - additionalCover);
     const totalCover = ownExpected + additionalCover;
     let statusClass = 'covered';
-    let statusText = 'No additional members required. The member’s expected savings cover this amount.';
+    let statusText = 'No additional members required. The member’s expected member savings cover this amount.';
     if (amount <= 0) {
       statusClass = 'waiting';
       statusText = 'Enter the advance amount to calculate the required cover.';
@@ -1677,10 +1720,10 @@
       updateAdvanceCoverageSummary();
       return;
     }
-    node.innerHTML = '<div class="guarantor-heading">Available additional members — select members whose expected 51-week savings cover the shortfall (' + esc(money(shortfall)) + '). A group card counts as one member record.</div>' + candidates.map(other => {
+    node.innerHTML = '<div class="guarantor-heading">Available additional members — select members whose expected 50-week member savings cover the shortfall (' + esc(money(shortfall)) + '). A group card counts as one member record.</div>' + candidates.map(other => {
       const expected = expectedAdvanceSavings(other);
       const identity = advanceMemberIdentity(other);
-      return '<label class="advance-guarantor-option"><input type="checkbox" class="advance-guarantor-check" value="' + esc(other.firebaseKey) + '"><span><b>' + esc(other.name) + '</b><small>' + esc(identity) + ' · expected savings ' + esc(money(expected)) + '</small></span><strong>' + esc(money(expected)) + '</strong></label>';
+      return '<label class="advance-guarantor-option"><input type="checkbox" class="advance-guarantor-check" value="' + esc(other.firebaseKey) + '"><span><b>' + esc(other.name) + '</b><small>' + esc(identity) + ' · expected member savings ' + esc(money(expected)) + '</small></span><strong>' + esc(money(expected)) + '</strong></label>';
     }).join('');
     node.querySelectorAll('.advance-guarantor-check').forEach(input => input.addEventListener('change', () => {
       if (input.checked) selectedAdvanceGuarantorKeys.add(input.value);
@@ -1710,6 +1753,13 @@
       working.id = memberId;
       const updated = updater(working);
       if (!updated) return;
+      const loanRows = Array.isArray(working.loans) ? working.loans : (working.loans && typeof working.loans === 'object' ? Object.values(working.loans) : []);
+      working.loans = loanRows.filter(Boolean).map(loan => {
+        const clean = { ...loan };
+        delete clean.interest_weeks;
+        delete clean.total_interest_paid;
+        return clean;
+      });
       working.last_updated = Math.floor(Date.now() / 1000);
       working.updated_by = currentAdmin ? currentAdmin.name : 'Admin';
       working.version = Math.max(0, int(working.version, 0)) + 1;
@@ -1721,6 +1771,29 @@
     if (!refreshed) throw new Error(actionLabel + ' was saved, but the member could not be reloaded.');
     return refreshed;
   }
+  function buildAdvanceSms(member, transaction, amount, outstanding) {
+    const date = todayDisplay();
+    const paid = money(amount);
+    const balance = money(outstanding);
+    if (transaction === 'issued') {
+      return 'Hi ' + member.name + ', your LGSE Member Advance of ' + paid + ' has been issued. Outstanding principal: ' + balance + '. Date: ' + date + '. Thank you!';
+    }
+    if (Number(outstanding) <= 0.01) {
+      return 'Hi ' + member.name + ', your LGSE Member Advance is fully repaid. Payment received: ' + paid + '. Outstanding principal: GH₵ 0. Date: ' + date + '. Thank you!';
+    }
+    return 'Hi ' + member.name + ', we have received your LGSE Member Advance principal repayment of ' + paid + '. Remaining principal: ' + balance + '. Date: ' + date + '. Thank you!';
+  }
+  async function offerAdvanceSms(member, transaction, amount, outstanding) {
+    const phone = normalizePhone(member && member.phone);
+    if (!phone) return ' SMS not sent: no valid member phone number is recorded.';
+    try {
+      const result = await runSmsAction('preview', phone, buildAdvanceSms(member, transaction, amount, outstanding), 'Member Advance SMS');
+      return result === 'sent' ? ' SMS request accepted by Arkesel.' : ' SMS was not sent; the financial record remains saved.';
+    } catch (error) {
+      return ' SMS could not be sent: ' + (error.message || 'SMS service unavailable') + '. The financial record remains saved.';
+    }
+  }
+
   async function issueMemberAdvance() {
     const button = $('issueAdvanceBtn');
     button.disabled = true; clearFeedback('advanceIssueMsg');
@@ -1736,7 +1809,7 @@
       const remainingShortfall = Math.max(0, shortfall - guarantorSavings);
       if (shortfall > 0 && guarantors.length === 0) throw new Error('This advance is ' + money(shortfall) + ' above the member’s expected savings. Add additional members to cover the shortfall.');
       if (remainingShortfall > 0) throw new Error('The selected additional members leave a shortfall of ' + money(remainingShortfall) + '. Add more members or reduce the advance amount.');
-      const guarantorNames = guarantors.length ? ' Additional members: ' + guarantors.map(item => item.name + ' (ID ' + item.id + ')').join(', ') + '. Their expected savings cover ' + money(guarantorSavings) + ' of the ' + money(shortfall) + ' shortfall.' : '';
+      const guarantorNames = guarantors.length ? ' Additional members: ' + guarantors.map(item => item.name + ' (ID ' + item.id + ')').join(', ') + '. Their expected member savings cover ' + money(guarantorSavings) + ' of the ' + money(shortfall) + ' shortfall.' : '';
       if (!await confirmAction('Confirm member advance', 'Issue ' + money(amount) + ' to ' + member.name + ' (ID ' + member.id + ')? Member expected savings: ' + money(ownExpected) + '. Shortfall: ' + money(shortfall) + '.' + guarantorNames + ' This will create a new outstanding advance record.', 'Issue advance')) return;
       const now = Math.floor(Date.now() / 1000);
       const newLoan = {
@@ -1750,9 +1823,7 @@
         active: true,
         last_payment_date: '',
         today_paid_amount: 0,
-        total_paid: 0,
-        interest_weeks: [],
-        total_interest_paid: 0
+        total_paid: 0
       };
       const updated = await transactAdvanceRecord(member, record => {
         const loans = Array.isArray(record.loans) ? record.loans.slice() : (record.loans && typeof record.loans === 'object' ? Object.values(record.loans) : []);
@@ -1762,7 +1833,9 @@
       }, 'Member advance');
       $('advanceMemberSelect').value = updated.firebaseKey;
       renderAdvanceDialog();
-      setFeedback('advanceIssueMsg', 'Advance of ' + money(amount) + ' recorded for ' + updated.name + '.', 'ok');
+      const savedLoan = (updated.loans || [])[ (updated.loans || []).length - 1 ] || {};
+      const smsNote = await offerAdvanceSms(updated, 'issued', amount, loanBalance(savedLoan));
+      setFeedback('advanceIssueMsg', 'Advance of ' + money(amount) + ' recorded for ' + updated.name + '.' + smsNote, 'ok');
     } catch (error) { setFeedback('advanceIssueMsg', error.message || 'Could not record the advance.', 'error'); }
     finally { updateAdvanceCoverageSummary(); }
   }
@@ -1813,117 +1886,14 @@
         return record;
       }, 'Advance repayment');
       $('advanceMemberSelect').value = updated.firebaseKey;
-      renderAdvanceDialog();
-      setFeedback('advanceRepayMsg', 'Repayment of ' + money(payment) + ' recorded. New outstanding balance: ' + money(loanBalance((updated.loans || [])[index] || {})) + '.', 'ok');
+      renderAdvanceDialog(index);
+      const newBalance = loanBalance((updated.loans || [])[index] || {});
+      const smsNote = await offerAdvanceSms(updated, 'repayment', payment, newBalance);
+      setFeedback('advanceRepayMsg', 'Repayment of ' + money(payment) + ' recorded. New outstanding principal: ' + money(newBalance) + '.' + smsNote, 'ok');
     } catch (error) { setFeedback('advanceRepayMsg', error.message || 'Could not record repayment.', 'error'); }
     finally { button.disabled = selectedAdvanceMember() ? false : true; }
   }
 
-  function updateAdvanceInterestPreview() {
-    const member = selectedAdvanceMember();
-    const info = $('advanceInterestInfo');
-    const button = $('recordAdvanceInterestBtn');
-    if (!member || !info || !button) return;
-    const loans = Array.isArray(member.loans) ? member.loans : (member.loans && typeof member.loans === 'object' ? Object.values(member.loans) : []);
-    const index = int($('interestLoanSelect').value, -1);
-    const loan = loans[index];
-    if (!loan || !activeLoan(loan)) {
-      info.innerHTML = '<b>No active advance selected</b><span>There is no current-week service charge to record.</span>';
-      button.disabled = true;
-      return;
-    }
-    const currentWeek = currentCycleWeek(member.cycle);
-    const startWeek = Math.max(1, cycleWeekForTimestamp(int(loan.start_timestamp, 0), member.cycle));
-    const interestWeeks = loanInterestWeeks(loan);
-    const existing = interestWeeks.find(item => item && int(item.week, -1) === currentWeek);
-    const outstanding = loanBalance(loan);
-    const amount = Math.round(outstanding * 0.005 * 100) / 100;
-    let reason = '';
-    if (currentWeek < 1) reason = 'The member’s cycle has not started yet.';
-    else if (currentWeek <= startWeek) reason = 'No service charge is due during the week the advance was issued.';
-    else if (existing && existing.paid === true) reason = 'The service charge for this cycle week has already been recorded.';
-    else if (outstanding <= 0.01) reason = 'This advance has no outstanding principal.';
-    info.innerHTML = '<b>Current cycle: ' + (currentWeek ? 'Week ' + currentWeek : 'Not started') + '</b><span>Advance issued: Week ' + startWeek + ' · Outstanding principal: ' + esc(money(outstanding)) + '</span><span>Service charge this week (0.5%): ' + esc(money(amount)) + '</span>' + (reason ? '<small>' + esc(reason) + '</small>' : '<small>This charge is recorded separately and does not reduce principal.</small>');
-    button.disabled = !!reason || amount <= 0;
-  }
-  async function recordAdvanceInterest() {
-    const button = $('recordAdvanceInterestBtn');
-    button.disabled = true; clearFeedback('advanceInterestMsg');
-    let abortReason = '';
-    let savedAmount = 0;
-    try {
-      const member = selectedAdvanceMember();
-      if (!member) throw new Error('Choose a member.');
-      const index = int($('interestLoanSelect').value, -1);
-      const memberLoans = Array.isArray(member.loans) ? member.loans : (member.loans && typeof member.loans === 'object' ? Object.values(member.loans) : []);
-      const sourceLoan = memberLoans[index];
-      if (!sourceLoan || !activeLoan(sourceLoan)) throw new Error('Choose an active advance.');
-      const now = Math.floor(Date.now() / 1000);
-      const currentWeek = currentCycleWeek(member.cycle);
-      const startWeek = Math.max(1, cycleWeekForTimestamp(int(sourceLoan.start_timestamp, 0), member.cycle));
-      if (currentWeek < 1) throw new Error('The member’s cycle has not started yet.');
-      if (currentWeek <= startWeek) throw new Error('No service charge is due during the week the advance was issued.');
-      const outstanding = loanBalance(sourceLoan);
-      const amount = Math.round(outstanding * 0.005 * 100) / 100;
-      if (outstanding <= 0.01 || amount <= 0) throw new Error('There is no service charge to record for this advance.');
-      const priorEntry = loanInterestWeeks(sourceLoan).find(item => item && int(item.week, -1) === currentWeek);
-      if (priorEntry && priorEntry.paid === true) throw new Error('The service charge for this cycle week has already been recorded.');
-      if (!await confirmAction('Confirm weekly service charge', 'Record the 0.5% service charge of ' + money(amount) + ' for ' + member.name + ' in cycle Week ' + currentWeek + '? This does not reduce the outstanding principal.', 'Record service charge')) return;
-      const updated = await transactAdvanceRecord(member, record => {
-        const loans = Array.isArray(record.loans) ? record.loans.slice() : (record.loans && typeof record.loans === 'object' ? Object.values(record.loans) : []);
-        const loan = loans[index];
-        if (!loan || !activeLoan(loan)) { abortReason = 'This advance is no longer active. Refresh and try again.'; return undefined; }
-        const currentOutstanding = loanBalance(loan);
-        if (currentOutstanding <= 0.01) { abortReason = 'This advance has no outstanding principal.'; return undefined; }
-        const currentAmount = Math.round(currentOutstanding * 0.005 * 100) / 100;
-        savedAmount = currentAmount;
-        if (currentWeek <= Math.max(1, cycleWeekForTimestamp(int(loan.start_timestamp, 0), member.cycle))) {
-          abortReason = 'No service charge is due during the week the advance was issued.'; return undefined;
-        }
-        const interestWeeks = loanInterestWeeks(loan);
-        let entry = interestWeeks.find(item => item && int(item.week, -1) === currentWeek);
-        if (entry && entry.paid === true) { abortReason = 'The service charge for this cycle week has already been recorded.'; return undefined; }
-        if (!Array.isArray(loan.history)) loan.history = [];
-        loan.history.push({
-          remaining_principal: Number(loan.remaining_principal) || 0,
-          paid_weeks: Array.isArray(loan.paid_weeks) ? loan.paid_weeks.slice() : [],
-          active: loan.active !== false,
-          total_paid: Number(loan.total_paid) || 0,
-          total_interest_paid: Number(loan.total_interest_paid) || 0,
-          interest_weeks: JSON.parse(JSON.stringify(interestWeeks))
-        });
-        if (entry) {
-          entry.paid = true;
-          entry.late = false;
-          entry.timestamp = now;
-          entry.actor_name = currentAdmin ? currentAdmin.name : 'Admin';
-        } else {
-          interestWeeks.push({
-            week: currentWeek,
-            interest_amount: currentAmount,
-            principal_at_time: currentOutstanding,
-            paid: true,
-            late: false,
-            timestamp: now,
-            actor_name: currentAdmin ? currentAdmin.name : 'Admin'
-          });
-        }
-        loan.interest_weeks = interestWeeks;
-        loan.total_interest_paid = (Number(loan.total_interest_paid) || 0) + currentAmount;
-        loans[index] = loan;
-        record.loans = loans;
-        return record;
-      }, 'Advance service charge');
-      $('advanceMemberSelect').value = updated.firebaseKey;
-      renderAdvanceDialog(index);
-      setFeedback('advanceInterestMsg', 'Service charge of ' + money(savedAmount || amount) + ' recorded for cycle Week ' + currentWeek + '. The outstanding principal was not changed.', 'ok');
-    } catch (error) {
-      setFeedback('advanceInterestMsg', abortReason || error.message || 'Could not record the service charge.', 'error');
-      updateAdvanceInterestPreview();
-    } finally {
-      updateAdvanceInterestPreview();
-    }
-  }
 
   async function loadAdmins() {
     try {

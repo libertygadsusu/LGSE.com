@@ -448,3 +448,19 @@
 @media(max-width:560px) {
   .advance-summary-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
+
+
+/* Secure Arkesel credit summary */
+.sms-credit-panel {
+  display:flex; align-items:center; justify-content:space-between; gap:18px;
+  margin:0 0 20px; padding:22px 24px;
+  border:1px solid rgba(186,150,88,.28);
+  background:linear-gradient(125deg, rgba(20,62,51,.96), rgba(35,89,70,.94));
+  color:#fff8e9; box-shadow:0 12px 28px rgba(20,48,40,.12);
+}
+.sms-credit-copy { display:grid; gap:4px; }
+.sms-credit-copy .eyebrow { color:#d4bd8b; }
+.sms-credit-copy h3 { margin:0; color:#fff8e9; font-size:1rem; }
+.sms-credit-copy strong { color:#f2d79e; font-size:1.75rem; letter-spacing:.01em; }
+.sms-credit-copy small { color:rgba(255,248,233,.72); overflow-wrap:anywhere; }
+@media(max-width:640px) { .sms-credit-panel { align-items:flex-start; flex-direction:column; } }
