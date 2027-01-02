@@ -10,10 +10,11 @@ const ARKESEL_SENDER_ID = defineSecret('ARKESEL_SENDER_ID');
 
 initializeApp({ databaseURL: 'https://lgse-d2798-default-rtdb.firebaseio.com' });
 
-const allowedOrigins = [
-  'https://libertygadsusu.github.io',
-  'http://localhost:8080',
-  'http://127.0.0.1:8080'
+// Accept secure hosted admin portals plus local development previews. The
+// Firebase token and administrator-role check remain required by the handler.
+const allowedSmsOrigins = [
+  /^https:\/\/[a-z0-9.-]+(?::\d+)?$/i,
+  /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i
 ];
 
 function normalizeGhanaPhone(value) {
@@ -25,8 +26,11 @@ function normalizeGhanaPhone(value) {
 
 async function authorizeAdmin(req, res) {
   const origin = req.get('origin');
-  if (origin && !allowedOrigins.includes(origin)) {
-    res.status(403).json({ success: false, message: 'This website origin is not allowed.' });
+  // A deployed HTTPS admin domain may differ from the original GitHub Pages
+  // host. CORS is enabled on the function; Firebase ID token verification and
+  // the database admin-role check below remain mandatory for every request.
+  if (origin && !/^https:\/\/[a-z0-9.-]+(?::\d+)?$/i.test(origin) && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin)) {
+    res.status(403).json({ success: false, message: 'The SMS request must come from a secure website.' });
     return null;
   }
   const authorization = String(req.get('authorization') || '');
@@ -77,7 +81,7 @@ function extractBalance(payload) {
 
 exports.sendLgseSms = onRequest({
   region: 'us-central1',
-  cors: allowedOrigins,
+  cors: allowedSmsOrigins,
   maxInstances: 2,
   timeoutSeconds: 120,
   secrets: [ARKESEL_API_KEY, ARKESEL_SENDER_ID]
@@ -190,7 +194,7 @@ exports.sendLgseSms = onRequest({
 
 exports.getLgseSmsBalance = onRequest({
   region: 'us-central1',
-  cors: allowedOrigins,
+  cors: allowedSmsOrigins,
   maxInstances: 2,
   secrets: [ARKESEL_API_KEY]
 }, async (req, res) => {
