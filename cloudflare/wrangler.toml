@@ -1,0 +1,16 @@
+# Optional: deploy from the command line instead of the browser.
+#   npm install -g wrangler
+#   wrangler login
+#   wrangler secret put ARKESEL_API_KEY     (paste the Arkesel API key)
+#   wrangler secret put ARKESEL_SENDER_ID   (paste LIBERTYSUSU)
+#   wrangler deploy
+#
+# The dashboard path (no CLI) is described in CLOUDFLARE-SETUP.md.
+
+name = "lgse-sms"
+main = "worker.js"
+compatibility_date = "2025-11-01"
+
+# Optional override — only needed if the Firebase project changes.
+# [vars]
+# LGSE_DB_URL = "https://lgse-d2798-default-rtdb.firebaseio.com"
