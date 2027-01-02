@@ -1182,7 +1182,7 @@
     finishSmsPreview(false);
   });
   async function callSecureSmsFunction(url, payload) {
-    if (!url) throw new Error('The secure Firebase SMS function URL is not configured in firebase-config.js.');
+    if (!url) throw new Error('The secure SMS service URL is not configured in firebase-config.js.');
     if (!auth || !auth.currentUser) throw new Error('Your administrator session has expired. Sign in again.');
     let token;
     try {
@@ -1200,14 +1200,14 @@
         body: JSON.stringify(payload)
       });
     } catch (networkError) {
-      throw new Error('Could not connect to the LGSE SMS service. This may mean the latest Firebase function has not been deployed, the function URL is incorrect, or the website origin is blocked by CORS. Deploy the latest Firebase functions and retry. Details: ' + (networkError && networkError.message ? networkError.message : 'network request failed'));
+      throw new Error('Could not connect to the LGSE SMS service. This may mean the Cloudflare SMS worker has not been deployed yet, the URL in firebase-config.js is incorrect, or the website origin is blocked. Follow CLOUDFLARE-SETUP.md and retry. Details: ' + (networkError && networkError.message ? networkError.message : 'network request failed'));
     }
     const data = await response.json().catch(() => ({}));
     if (!response.ok || !data.success) throw new Error(data.message || 'SMS service request failed. HTTP ' + response.status + '.');
     return data;
   }
   async function sendSmsRequest(recipients, message) {
-    if (!SMS_FUNCTION_URL) throw new Error('The secure Firebase SMS function URL is not configured in firebase-config.js.');
+    if (!SMS_FUNCTION_URL) throw new Error('The secure SMS service URL is not configured in firebase-config.js.');
     return callSecureSmsFunction(SMS_FUNCTION_URL, { recipients, message });
   }
   async function loadSmsBalance() {

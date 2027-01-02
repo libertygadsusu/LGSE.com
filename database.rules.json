@@ -54,14 +54,18 @@
     },
     "sms_logs": {
       ".read": "auth != null && root.child('users').child(auth.uid).child('role').val() == 'admin'",
-      ".write": false,
+      ".write": "auth != null && root.child('users').child(auth.uid).child('role').val() == 'admin'",
       ".indexOn": [
         "created_at"
       ]
     },
     "sms_limits": {
       ".read": false,
-      ".write": false
+      ".write": false,
+      "$uid": {
+        ".read": "auth != null && auth.uid == $uid",
+        ".write": "auth != null && auth.uid == $uid"
+      }
     }
   }
 }

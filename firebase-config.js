@@ -25,6 +25,12 @@ window.LGSE_FIREBASE_CONFIG = {
 /* Flip to true after you enable Email/Password in Firebase Auth. */
 window.LGSE_FIREBASE_CONFIGURED = true;
 
-/* HTTPS function URL for secure SMS delivery. The API key stays server-side. */
-window.LGSE_SMS_FUNCTION_URL = "https://us-central1-lgse-d2798.cloudfunctions.net/sendLgseSms";
-window.LGSE_SMS_BALANCE_FUNCTION_URL = "https://us-central1-lgse-d2798.cloudfunctions.net/getLgseSmsBalance";
+/* HTTPS Cloudflare Worker URLs for secure SMS delivery (free plan — no
+   Firebase Blaze plan needed). The Arkesel API key stays server-side in
+   Cloudflare encrypted secrets and never appears in website code.
+
+   Replace YOUR-WORKERS-SUBDOMAIN with the subdomain shown in the
+   Cloudflare dashboard (Workers & Pages → lgse-sms → the worker URL,
+   e.g. https://lgse-sms.mysite.workers.dev). See CLOUDFLARE-SETUP.md. */
+window.LGSE_SMS_FUNCTION_URL = "https://lgse-sms.YOUR-WORKERS-SUBDOMAIN.workers.dev/sendLgseSms";
+window.LGSE_SMS_BALANCE_FUNCTION_URL = "https://lgse-sms.YOUR-WORKERS-SUBDOMAIN.workers.dev/getLgseSmsBalance";
