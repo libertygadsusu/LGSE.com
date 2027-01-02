@@ -1,4 +1,4 @@
-/* LGSE secure admin workspace — Firebase Auth + Realtime Database + server-side SMS */
+/* LGSE secure admin workspace — Firebase Auth + Realtime Database + app-relayed Arkesel SMS */
 (() => {
   'use strict';
   const $ = (id) => document.getElementById(id);
@@ -40,8 +40,9 @@
     return Math.max(0, gross - Math.min(gross, firstWeekly));
   };
   const totalSaved = (m) => Math.max(0, grossSavedFromMarks(m && m.marks) - firstBoxAllocation(m));
-  const SMS_FUNCTION_URL = window.LGSE_SMS_FUNCTION_URL || '';
-  const SMS_BALANCE_FUNCTION_URL = window.LGSE_SMS_BALANCE_FUNCTION_URL || '';
+  let smsRelayState = {};
+  let smsRelayListenerAttached = false;
+  let smsHistoryListenerAttached = false;
   const normalizePhone = (raw) => {
     let phone = String(raw || '').replace(/[\s().-]/g, '');
     if (/^0\d{9}$/.test(phone)) phone = '+233' + phone.slice(1);
@@ -199,6 +200,73 @@
     }
   }
 
+  function renderSmsRelayStatus() {
+    const statusLabel = $('smsStatusLabel');
+    const balanceNode = $('smsCreditBalance');
+    const statusNode = $('smsCreditStatus');
+    if (!statusLabel || !balanceNode || !statusNode) return;
+
+    const relayStatus = smsRelayState.status || {};
+    const lastSeen = Number(relayStatus.last_seen || 0);
+    const relayOnline = lastSeen > 0 && Date.now() - lastSeen < 45000;
+    statusLabel.textContent = relayOnline ? 'App relay online' : 'Waiting for LGSE app';
+
+    const balance = smsRelayState.arkesel_balance || {};
+    const balanceValue = Number(balance.value);
+    if (balance.value !== undefined && Number.isFinite(balanceValue) && balanceValue >= 0) {
+      balanceNode.textContent = 'GH₵ ' + balanceValue.toLocaleString('en-GH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      const updatedAt = Number(balance.updated_at || 0);
+      statusNode.textContent = (updatedAt ? 'Last checked by LGSE app: ' + new Date(updatedAt).toLocaleString('en-GB') : 'Last balance received from LGSE app') + (relayOnline ? '' : ' · LGSE app currently offline; queued SMS will wait.');
+    } else {
+      balanceNode.textContent = 'Not available yet';
+      statusNode.textContent = relayOnline
+        ? 'The app relay is online. The balance will appear after the app checks Arkesel.'
+        : 'Open the LGSE app, sign in as admin and keep it online to send queued SMS and refresh the balance.';
+    }
+  }
+
+  function watchSmsRelay() {
+    if (!db || smsRelayListenerAttached) return;
+    smsRelayListenerAttached = true;
+    db.ref('sms_relay').on('value', snapshot => {
+      smsRelayState = snapshot.val() || {};
+      renderSmsRelayStatus();
+    }, error => {
+      console.warn('[LGSE] SMS relay status unavailable:', error);
+      const statusLabel = $('smsStatusLabel');
+      if (statusLabel) statusLabel.textContent = 'App relay status unavailable';
+    });
+  }
+
+  function renderSmsHistoryEntries(raw) {
+    const node = $('smsHistory');
+    if (!node) return;
+    const entries = Object.values(raw || {}).sort((a, b) => Number(b.created_at || 0) - Number(a.created_at || 0)).slice(0, 8);
+    node.innerHTML = '';
+    if (!entries.length) { node.innerHTML = '<span class="muted-note">No website SMS requests yet.</span>'; return; }
+    const labels = { pending: 'Waiting for LGSE app', processing: 'Sending through Arkesel', sent: 'Accepted by Arkesel', failed: 'Failed — check LGSE app' };
+    for (const entry of entries) {
+      const row = document.createElement('div'); row.className = 'sms-history-item';
+      const date = entry.created_at ? new Date(entry.created_at).toLocaleString('en-GB') : 'Recent';
+      const phone = String(entry.phone || '');
+      const maskedPhone = phone.length > 4 ? '•••• ' + phone.slice(-4) : 'Recipient';
+      row.innerHTML = '<span><b>' + esc(maskedPhone) + '</b><small>' + esc(date) + ' · ' + esc(String(entry.message || '').slice(0, 52)) + '</small></span><span>' + esc(labels[String(entry.status || 'pending')] || entry.status || 'Pending') + '</span>';
+      node.appendChild(row);
+    }
+  }
+
+  function watchSmsHistory() {
+    if (!db || smsHistoryListenerAttached) return;
+    smsHistoryListenerAttached = true;
+    db.ref('sms_queue').orderByChild('created_at').limitToLast(8).on('value', snapshot => {
+      renderSmsHistoryEntries(snapshot.val() || {});
+    }, error => {
+      console.warn('[LGSE] SMS queue history unavailable:', error);
+      const node = $('smsHistory');
+      if (node) node.innerHTML = '<span class="muted-note">Could not load SMS queue. Check Firebase database rules and administrator access.</span>';
+    });
+  }
+
   async function startWorkspace(user) {
     try {
       currentAdmin = await fetchAdminProfile(user);
@@ -207,6 +275,8 @@
       fillAdminProfileForm();
       await fetchMemberRecords();
       await loadAdmins();
+      watchSmsRelay();
+      watchSmsHistory();
       showPage('overview');
     } catch (error) {
       $('adminApp').classList.add('hidden'); $('authview').classList.remove('hidden'); $('sessionPill').classList.add('hidden'); $('loginBtn').disabled = false;
@@ -314,7 +384,7 @@
     $('metricMembers').textContent = members.length.toLocaleString();
     $('metricSavings').textContent = money(members.reduce((sum,m) => sum + totalSaved(m), 0));
     $('metricBoxes').textContent = members.reduce((sum,m) => sum + totalBoxes(m), 0).toLocaleString();
-    $('smsStatusLabel').textContent = SMS_FUNCTION_URL ? 'Connected' : 'Setup required';
+    renderSmsRelayStatus();
   }
   function renderRecentMembers() {
     const container = $('recentMembers'); container.innerHTML = '';
@@ -877,7 +947,7 @@
         try {
           const outcome = await runSmsAction(smsAction, phone, welcomeMessage, 'Member registration');
           if (outcome === 'cancelled') completion += ' SMS preview was cancelled; no SMS was sent.';
-          else completion += outcome === 'sent' ? ' The registration SMS request was accepted.' : ' SMS was not sent.';
+          else completion += outcome === 'queued' ? ' Registration SMS queued. Keep the LGSE app open and online; it will send through Arkesel.' : ' SMS was not queued.';
         } catch (smsError) {
           completion += ' The member was saved, but the SMS request failed: ' + smsError.message;
           feedbackKind = 'warn';
@@ -1122,7 +1192,7 @@
         try {
           const outcome = await runSmsAction(smsAction, phone, message, 'Contribution payment confirmation');
           if (outcome === 'cancelled') completion += ' SMS preview was cancelled; no SMS was sent. The contribution remains recorded.';
-          else completion += outcome === 'sent' ? ' The contribution SMS request was accepted.' : ' SMS was not sent.';
+          else completion += outcome === 'queued' ? ' Contribution SMS queued. Keep the LGSE app open and online; it will send through Arkesel.' : ' SMS was not queued.';
         } catch (smsError) {
           completion += ' The contribution was saved, but the SMS request failed: ' + smsError.message;
           feedbackKind = 'warn';
@@ -1181,55 +1251,58 @@
     event.preventDefault();
     finishSmsPreview(false);
   });
-  async function callSecureSmsFunction(url, payload) {
-    if (!url) throw new Error('The secure SMS service URL is not configured in firebase-config.js.');
-    if (!auth || !auth.currentUser) throw new Error('Your administrator session has expired. Sign in again.');
-    let token;
-    try {
-      // Let Firebase refresh only when the cached token is near expiry; do
-      // not force an extra authentication network request for each SMS.
-      token = await auth.currentUser.getIdToken();
-    } catch (tokenError) {
-      throw new Error('Could not verify your administrator session for SMS. Sign out and sign in again, then retry. Details: ' + (tokenError && tokenError.message ? tokenError.message : 'authentication token unavailable'));
+  async function queueSmsRequest(recipients, message) {
+    if (!db || !currentAdmin || !currentAdmin.uid) throw new Error('Sign in again before requesting SMS delivery.');
+    const cleanMessage = String(message || '').trim();
+    if (!cleanMessage || cleanMessage.length > 1000) throw new Error('SMS message must contain 1 to 1,000 characters.');
+    const uniqueRecipients = [...new Set((recipients || []).map(normalizePhone).filter(Boolean))];
+    if (!uniqueRecipients.length) throw new Error('There are no valid Ghanaian phone numbers to send to.');
+    if (uniqueRecipients.length > 100) throw new Error('Send to no more than 100 recipients per request.');
+
+    const queueRef = db.ref('sms_queue');
+    const updates = {};
+    for (const phone of uniqueRecipients) {
+      const key = queueRef.push().key;
+      updates[key] = {
+        phone,
+        message: cleanMessage,
+        status: 'pending',
+        created_at: Date.now(),
+        created_by_uid: currentAdmin.uid,
+        created_by_name: currentAdmin.name || currentAdmin.email || 'LGSE Admin',
+        source: 'website',
+        attempts: 0
+      };
     }
-    let response;
     try {
-      response = await fetch(url, {
-        method: 'POST', mode: 'cors', cache: 'no-store', credentials: 'omit',
-        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
-        body: JSON.stringify(payload)
-      });
-    } catch (networkError) {
-      throw new Error('Could not connect to the LGSE SMS service. This may mean the Cloudflare SMS worker has not been deployed yet, the URL in firebase-config.js is incorrect, or the website origin is blocked. Follow CLOUDFLARE-SETUP.md and retry. Details: ' + (networkError && networkError.message ? networkError.message : 'network request failed'));
+      await queueRef.update(updates);
+    } catch (error) {
+      const code = String(error && (error.code || error.message) || '').toLowerCase();
+      if (code.includes('permission')) {
+        throw new Error('Firebase has not been updated with the SMS queue security rules yet. Run: firebase deploy --only database');
+      }
+      throw new Error('Could not add SMS to the delivery queue. Check your internet connection and Firebase database rules. ' + (error && error.message ? error.message : ''));
     }
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok || !data.success) throw new Error(data.message || 'SMS service request failed. HTTP ' + response.status + '.');
-    return data;
+    return { success: true, queued: true, recipientCount: uniqueRecipients.length };
   }
+
   async function sendSmsRequest(recipients, message) {
-    if (!SMS_FUNCTION_URL) throw new Error('The secure SMS service URL is not configured in firebase-config.js.');
-    return callSecureSmsFunction(SMS_FUNCTION_URL, { recipients, message });
+    return queueSmsRequest(recipients, message);
   }
+
   async function loadSmsBalance() {
     const balanceNode = $('smsCreditBalance');
     const statusNode = $('smsCreditStatus');
     if (!balanceNode || !statusNode) return;
-    balanceNode.textContent = 'Checking…';
-    statusNode.textContent = 'Connecting to Arkesel securely';
+    balanceNode.textContent = 'Checking saved balance…';
+    statusNode.textContent = 'Reading the latest balance reported by the LGSE app';
     try {
-      if (!SMS_BALANCE_FUNCTION_URL) throw new Error('Balance function URL is not configured.');
-      const data = await callSecureSmsFunction(SMS_BALANCE_FUNCTION_URL, {});
-      const balance = Number(data.balance);
-      if (!Number.isFinite(balance)) throw new Error('Arkesel returned an unreadable balance.');
-      balanceNode.textContent = 'GH₵ ' + balance.toLocaleString('en-GH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-      statusNode.textContent = 'Balance checked just now';
-      const status = $('smsStatusLabel');
-      if (status) status.textContent = 'Connected';
+      const snapshot = await db.ref('sms_relay').once('value');
+      smsRelayState = snapshot.val() || {};
+      renderSmsRelayStatus();
     } catch (error) {
       balanceNode.textContent = 'Unavailable';
-      statusNode.textContent = error.message || 'Could not load SMS credit';
-      const status = $('smsStatusLabel');
-      if (status) status.textContent = 'Unavailable';
+      statusNode.textContent = 'Could not read the app-reported balance. ' + (error.message || '');
     }
   }
 
@@ -1244,7 +1317,7 @@
       finalMessage = choice.message;
     }
     const response = await sendSmsRequest([normalized], finalMessage);
-    return response.success ? 'sent' : 'failed';
+    return response.success ? 'queued' : 'failed';
   }
 
   function fillMemberSelects() {
@@ -1295,24 +1368,20 @@
       const confirmed = await confirmAction('Confirm SMS delivery', 'Send this SMS to ' + recipients.length + ' recipient(s)? Arkesel charges may apply. Please make sure the message and audience are correct.', 'Send SMS');
       if (!confirmed) return;
       const data = await sendSmsRequest(recipients, message);
-      setFeedback('smsFormMsg', 'SMS request accepted by Arkesel for ' + (data.recipientCount || recipients.length) + ' recipient(s). Check the Arkesel delivery report for final delivery status.');
+      setFeedback('smsFormMsg', 'Queued ' + (data.recipientCount || recipients.length) + ' SMS message(s). Keep the LGSE app open and connected to the internet; it will send them through Arkesel automatically.');
       $('smsConfirm').checked = false; await loadSmsHistory();
     } catch (error) { setFeedback('smsFormMsg', error.message || 'Could not send SMS.', 'error'); }
     finally { $('sendSmsBtn').disabled = false; }
   });
   async function loadSmsHistory() {
     const node = $('smsHistory');
+    if (!node) return;
     try {
-      const snap = await db.ref('sms_logs').orderByChild('created_at').limitToLast(8).once('value');
-      const entries = Object.values(snap.val() || {}).reverse(); node.innerHTML = '';
-      if (!entries.length) { node.innerHTML = '<span class="muted-note">No SMS activity recorded yet.</span>'; return; }
-      for (const entry of entries) {
-        const row = document.createElement('div'); row.className = 'sms-history-item';
-        const date = entry.created_at ? new Date(entry.created_at).toLocaleString('en-GB') : 'Recent';
-        row.innerHTML = '<span><b>' + esc(entry.recipient_count || 0) + ' recipients</b><small>' + esc(date) + ' · ' + esc(entry.sender || 'LGSE') + '</small></span><span>' + esc(entry.status || 'Submitted') + '</span>';
-        node.appendChild(row);
-      }
-    } catch (_) { node.innerHTML = '<span class="muted-note">SMS history will appear after the SMS function is configured.</span>'; }
+      const snap = await db.ref('sms_queue').orderByChild('created_at').limitToLast(8).once('value');
+      renderSmsHistoryEntries(snap.val() || {});
+    } catch (_) {
+      node.innerHTML = '<span class="muted-note">Could not load SMS queue. Check Firebase database rules and administrator access.</span>';
+    }
   }
 
 
@@ -1847,7 +1916,7 @@
     if (!phone) return ' SMS not sent: no valid member phone number is recorded.';
     try {
       const result = await runSmsAction('preview', phone, buildAdvanceSms(member, transaction, amount, outstanding), 'Member Advance SMS');
-      return result === 'sent' ? ' SMS request accepted by Arkesel.' : ' SMS was not sent; the financial record remains saved.';
+      return result === 'queued' ? ' SMS queued for Arkesel delivery through the LGSE app.' : ' SMS was not queued; the financial record remains saved.';
     } catch (error) {
       return ' SMS could not be sent: ' + (error.message || 'SMS service unavailable') + '. The financial record remains saved.';
     }

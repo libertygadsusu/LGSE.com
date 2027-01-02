@@ -93,7 +93,7 @@
         </article>
         <article class="panel-card recent-panel"><div class="panel-heading"><div><div class="eyebrow">RECENT MEMBERS</div><h3>Latest registrations</h3></div><button class="text-action" data-go="members" type="button">View all →</button></div><div id="recentMembers" class="recent-list"></div></article>
       </div>
-      <article class="panel-card"><div class="panel-heading"><div><div class="eyebrow">SYSTEM STATUS</div><h3>Connected services</h3></div></div><div class="service-grid"><div class="service-row"><span class="service-indicator"></span><span><b>Firebase Authentication</b><small>Admin identity and access control</small></span><strong>Connected</strong></div><div class="service-row"><span class="service-indicator"></span><span><b>Realtime Database</b><small>Members and contribution records</small></span><strong>Connected</strong></div><div class="service-row"><span class="service-indicator pending"></span><span><b>Arkesel SMS gateway</b><small>Secure Firebase Cloud Function connection for approved SMS requests</small></span><strong id="smsStatusLabel">Setup required</strong></div></div></article>
+      <article class="panel-card"><div class="panel-heading"><div><div class="eyebrow">SYSTEM STATUS</div><h3>Connected services</h3></div></div><div class="service-grid"><div class="service-row"><span class="service-indicator"></span><span><b>Firebase Authentication</b><small>Admin identity and access control</small></span><strong>Connected</strong></div><div class="service-row"><span class="service-indicator"></span><span><b>Realtime Database</b><small>Members and contribution records</small></span><strong>Connected</strong></div><div class="service-row"><span class="service-indicator pending"></span><span><b>Arkesel SMS gateway</b><small>Website messages are delivered by the signed-in LGSE app through your existing Arkesel account</small></span><strong id="smsStatusLabel">Waiting for LGSE app</strong></div></div></article>
     </section>
 
     <section class="admin-page hidden" id="page-members">
@@ -202,7 +202,7 @@
 
     <section class="admin-page hidden" id="page-sms">
       <div class="section-heading"><div><div class="eyebrow">MEMBER COMMUNICATION</div><h2>SMS centre</h2><p>Send payment updates, reminders and important LGSE notices.</p></div><span class="mark-chip">ARKESEL GATEWAY</span></div>
-      <article class="panel-card sms-credit-panel"><div class="sms-credit-copy"><span class="eyebrow">ACCOUNT BALANCE</span><h3>Available SMS credit</h3><strong id="smsCreditBalance">Checking…</strong><small id="smsCreditStatus">Connecting to Arkesel securely</small></div><button class="admin-quiet" id="refreshSmsBalanceBtn" type="button">↻ Refresh balance</button></article>
+      <article class="panel-card sms-credit-panel"><div class="sms-credit-copy"><span class="eyebrow">APP-REPORTED BALANCE</span><h3>Available SMS credit</h3><strong id="smsCreditBalance">Checking…</strong><small id="smsCreditStatus">Reading latest balance from the LGSE app</small></div><button class="admin-quiet" id="refreshSmsBalanceBtn" type="button">↻ Reload latest balance</button></article>
       <div class="sms-layout"><article class="panel-card sms-compose"><div class="panel-heading"><div><div class="eyebrow">NEW MESSAGE</div><h3>Compose SMS</h3></div><span class="sms-bubble-icon">✉</span></div>
         <form id="smsForm" class="admin-form">
           <div class="form-field"><label for="smsAudience">Recipients</label><select id="smsAudience"><option value="all">All members with a valid phone</option><option value="single">One member</option></select></div>
@@ -214,7 +214,7 @@
           <button class="admin-primary full" id="sendSmsBtn" type="submit">Send SMS <span>→</span></button>
           <div id="smsFormMsg" class="form-feedback hidden" role="status"></div>
         </form>
-      </article><aside class="sms-aside"><article class="panel-card"><div class="eyebrow">BEFORE YOU SEND</div><h3>Member-first communication</h3><ul class="sms-guidance"><li>Confirm phone numbers are correct.</li><li>Use clear language and avoid sharing sensitive account details.</li><li>Only send messages that members should receive.</li><li>SMS charges are based on Arkesel usage.</li></ul><div class="sms-security-note"><b>Protected API access</b><span>The Arkesel API key stays on the server. It is never stored in this website's JavaScript.</span></div></article><article class="panel-card"><div class="eyebrow">RECENT ACTIVITY</div><h3>SMS history</h3><div id="smsHistory" class="sms-history"><span class="muted-note">No messages loaded yet.</span></div></article></aside></div>
+      </article><aside class="sms-aside"><article class="panel-card"><div class="eyebrow">BEFORE YOU SEND</div><h3>Member-first communication</h3><ul class="sms-guidance"><li>Confirm phone numbers are correct.</li><li>Use clear language and avoid sharing sensitive account details.</li><li>Only send messages that members should receive.</li><li>SMS charges are based on Arkesel usage.</li></ul><div class="sms-security-note"><b>LGSE app SMS relay</b><span>The website queues approved messages. Keep the LGSE app open, signed in as an administrator and online; it sends through your existing Arkesel account. The displayed credit is the latest balance reported by the app.</span></div></article><article class="panel-card"><div class="eyebrow">RECENT ACTIVITY</div><h3>SMS history</h3><div id="smsHistory" class="sms-history"><span class="muted-note">No messages loaded yet.</span></div></article></aside></div>
     </section>
 
     <section class="admin-page hidden" id="page-profile">
@@ -347,6 +347,6 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-database-compat.js"></script>
 <script src="lgse-sheet.js"></script>
-<script src="admin.js"></script>
+<script src="admin.js?v=20270102-free-relay"></script>
 </body>
 </html>
